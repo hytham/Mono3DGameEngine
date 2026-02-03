@@ -1,0 +1,3380 @@
+using Mono3DGameEngine.Plugins;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Audio;
+using Microsoft.Xna.Framework.Media;
+using Microsoft.Xna.Framework.Input;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Text;
+using System.IO;
+
+namespace Mono3DGameEngine.Plugins.Examples
+{
+    /// <summary>
+    /// Example plugin that adds FPS counter functionality.
+    /// </summary>
+    [Plugin("fps-counter", "FPS Counter")]
+    public class FPSCounterPlugin : Plugin
+    {
+        private int frameCount;
+        private float elapsedTime;
+        private float fps;
+        private float updateInterval = 0.5f; // Update FPS every 0.5 seconds
+
+        protected override PluginMetadata CreateMetadata()
+        {
+            return new PluginMetadata
+            {
+                Id = "fps-counter",
+                Name = "FPS Counter",
+                Version = new Version(1, 0, 0),
+                Author = "Engine Developer",
+                Description = "Displays frames per second in real-time",
+                MinEngineVersion = new Version(1, 0, 0),
+                Tags = { "Debug", "Performance", "UI" }
+            };
+        }
+
+        public override void OnLoad(PluginContext context)
+        {
+            context.LogInfo("FPS Counter plugin loading...");
+            
+            // Register FPS service
+            context.RegisterService("FPSCounter", this);
+        }
+
+        public override void OnInitialize(PluginContext context)
+        {
+            context.LogInfo("FPS Counter initialized");
+            frameCount = 0;
+            elapsedTime = 0f;
+            fps = 0f;
+        }
+
+        public override void OnUpdate(PluginContext context, float deltaTime)
+        {
+            frameCount++;
+            elapsedTime += deltaTime;
+
+            if (elapsedTime >= updateInterval)
+            {
+                fps = frameCount / elapsedTime;
+                context.SetSharedData("CurrentFPS", fps);
+                
+                frameCount = 0;
+                elapsedTime = 0f;
+            }
+        }
+
+        public override void OnUnload(PluginContext context)
+        {
+            context.UnregisterService("FPSCounter");
+            context.LogInfo("FPS Counter unloaded");
+        }
+
+        public float GetCurrentFPS() => fps;
+    }
+
+    /// <summary>
+    /// Example plugin for debug drawing utilities.
+    /// </summary>
+    [Plugin("debug-draw", "Debug Drawing")]
+    public class DebugDrawPlugin : Plugin
+    {
+        private bool isEnabled = true;
+
+        protected override PluginMetadata CreateMetadata()
+        {
+            return new PluginMetadata
+            {
+                Id = "debug-draw",
+                Name = "Debug Drawing",
+                Version = new Version(1, 0, 0),
+                Author = "Engine Developer",
+                Description = "Provides debug drawing utilities for lines, boxes, spheres, etc.",
+                MinEngineVersion = new Version(1, 0, 0),
+                Tags = { "Debug", "Rendering", "Utilities" }
+            };
+        }
+
+        public override void OnLoad(PluginContext context)
+        {
+            context.LogInfo("Debug Draw plugin loading...");
+            context.RegisterService("DebugDraw", this);
+        }
+
+        public override void OnInitialize(PluginContext context)
+        {
+            context.LogInfo("Debug Draw initialized");
+            
+            // Subscribe to events
+            context.Subscribe(OnPluginEvent);
+        }
+
+        private void OnPluginEvent(PluginEvent evt)
+        {
+            if (evt.EventType == PluginEventTypes.ConfigChanged)
+            {
+                // React to configuration changes
+                var enabled = evt.GetData<bool?>("DebugDrawEnabled");
+                if (enabled.HasValue)
+                {
+                    isEnabled = enabled.Value;
+                }
+            }
+        }
+
+        public override void OnUpdate(PluginContext context, float deltaTime)
+        {
+            if (!isEnabled) return;
+            
+            // Debug drawing would happen here
+            // This is where you'd collect and render debug primitives
+        }
+
+        public override void OnUnload(PluginContext context)
+        {
+            context.UnregisterService("DebugDraw");
+            context.LogInfo("Debug Draw unloaded");
+        }
+
+        public void DrawLine(Microsoft.Xna.Framework.Vector3 start, Microsoft.Xna.Framework.Vector3 end, 
+            Microsoft.Xna.Framework.Color color)
+        {
+            // Implementation would draw a line
+            Console.WriteLine($"Drawing line from {start} to {end}");
+        }
+
+        public void DrawBox(Microsoft.Xna.Framework.BoundingBox box, Microsoft.Xna.Framework.Color color)
+        {
+            // Implementation would draw a wireframe box
+            Console.WriteLine($"Drawing box: {box.Min} to {box.Max}");
+        }
+    }
+
+    /// <summary>
+    /// Example plugin for screenshot functionality.
+    /// </summary>
+    [Plugin("screenshot", "Screenshot Tool")]
+    public class ScreenshotPlugin : Plugin
+    {
+        private string screenshotDirectory = "Screenshots";
+        private int screenshotCounter = 0;
+
+        protected override PluginMetadata CreateMetadata()
+        {
+            return new PluginMetadata
+            {
+                Id = "screenshot",
+                Name = "Screenshot Tool",
+                Version = new Version(1, 0, 0),
+                Author = "Engine Developer",
+                Description = "Capture screenshots of the game",
+                MinEngineVersion = new Version(1, 0, 0),
+                Tags = { "Utilities", "IO" }
+            };
+        }
+
+        public override void OnLoad(PluginContext context)
+        {
+            context.LogInfo("Screenshot plugin loading...");
+            
+            // Create screenshot directory if it doesn't exist
+            if (!System.IO.Directory.Exists(screenshotDirectory))
+            {
+                System.IO.Directory.CreateDirectory(screenshotDirectory);
+            }
+
+            context.RegisterService("Screenshot", this);
+        }
+
+        public override void OnInitialize(PluginContext context)
+        {
+            context.LogInfo("Screenshot plugin initialized");
+        }
+
+        public void CaptureScreenshot(string filename = null)
+        {
+            if (string.IsNullOrEmpty(filename))
+            {
+                filename = $"screenshot_{DateTime.Now:yyyyMMdd_HHmmss}_{screenshotCounter++}.png";
+            }
+
+            string fullPath = System.IO.Path.Combine(screenshotDirectory, filename);
+            
+            // Actual screenshot capture would happen here
+            Console.WriteLine($"Screenshot saved to: {fullPath}");
+        }
+
+        public override void OnUnload(PluginContext context)
+        {
+            context.UnregisterService("Screenshot");
+            context.LogInfo("Screenshot plugin unloaded");
+        }
+    }
+
+    /// <summary>
+    /// Example plugin that depends on another plugin.
+    /// </summary>
+    [Plugin("performance-monitor", "Performance Monitor")]
+    public class PerformanceMonitorPlugin : Plugin
+    {
+        private FPSCounterPlugin fpsCounter;
+
+        protected override PluginMetadata CreateMetadata()
+        {
+            return new PluginMetadata
+            {
+                Id = "performance-monitor",
+                Name = "Performance Monitor",
+                Version = new Version(1, 0, 0),
+                Author = "Engine Developer",
+                Description = "Monitors game performance metrics",
+                MinEngineVersion = new Version(1, 0, 0),
+                Dependencies = { "fps-counter" }, // Depends on FPS Counter
+                Tags = { "Debug", "Performance" }
+            };
+        }
+
+        public override void OnLoad(PluginContext context)
+        {
+            context.LogInfo("Performance Monitor plugin loading...");
+        }
+
+        public override void OnInitialize(PluginContext context)
+        {
+            // Get the FPS counter service
+            fpsCounter = context.GetService<FPSCounterPlugin>("FPSCounter");
+            
+            if (fpsCounter == null)
+            {
+                context.LogWarning("FPS Counter plugin not found, some features will be disabled");
+            }
+            else
+            {
+                context.LogInfo("Performance Monitor initialized with FPS Counter");
+            }
+        }
+
+        public override void OnUpdate(PluginContext context, float deltaTime)
+        {
+            if (fpsCounter != null)
+            {
+                float fps = fpsCounter.GetCurrentFPS();
+                
+                // Monitor FPS and log warnings if it drops
+                if (fps < 30f && fps > 0f)
+                {
+                    context.LogWarning($"Low FPS detected: {fps:F1}");
+                }
+            }
+        }
+
+        public override void OnUnload(PluginContext context)
+        {
+            context.LogInfo("Performance Monitor unloaded");
+        }
+    }
+
+    /// <summary>
+    /// Example plugin for asset hot-reloading.
+    /// </summary>
+    [Plugin("hot-reload", "Hot Reload")]
+    public class HotReloadPlugin : Plugin
+    {
+        private System.IO.FileSystemWatcher watcher;
+        private string watchDirectory = "Content";
+
+        protected override PluginMetadata CreateMetadata()
+        {
+            return new PluginMetadata
+            {
+                Id = "hot-reload",
+                Name = "Hot Reload",
+                Version = new Version(1, 0, 0),
+                Author = "Engine Developer",
+                Description = "Automatically reloads assets when files change",
+                MinEngineVersion = new Version(1, 0, 0),
+                Tags = { "Development", "Assets", "Productivity" }
+            };
+        }
+
+        public override void OnLoad(PluginContext context)
+        {
+            context.LogInfo("Hot Reload plugin loading...");
+        }
+
+        public override void OnInitialize(PluginContext context)
+        {
+            if (System.IO.Directory.Exists(watchDirectory))
+            {
+                watcher = new System.IO.FileSystemWatcher(watchDirectory);
+                watcher.NotifyFilter = System.IO.NotifyFilters.LastWrite | System.IO.NotifyFilters.FileName;
+                watcher.Changed += (s, e) => OnFileChanged(context, e);
+                watcher.Created += (s, e) => OnFileChanged(context, e);
+                watcher.EnableRaisingEvents = true;
+
+                context.LogInfo($"Hot Reload monitoring: {watchDirectory}");
+            }
+            else
+            {
+                context.LogWarning($"Watch directory not found: {watchDirectory}");
+            }
+        }
+
+        private void OnFileChanged(PluginContext context, System.IO.FileSystemEventArgs e)
+        {
+            context.LogInfo($"File changed: {e.Name}");
+            
+            // Broadcast asset reload event
+            var reloadEvent = new PluginEvent("AssetReload", Metadata.Id);
+            reloadEvent.SetData("FilePath", e.FullPath);
+            reloadEvent.SetData("FileName", e.Name);
+            context.BroadcastEvent(reloadEvent);
+        }
+
+        public override void OnUnload(PluginContext context)
+        {
+            watcher?.Dispose();
+            context.LogInfo("Hot Reload unloaded");
+        }
+    }
+
+    /// <summary>
+    /// Example plugin for custom console commands.
+    /// </summary>
+    [Plugin("console-commands", "Console Commands")]
+    public class ConsoleCommandsPlugin : Plugin
+    {
+        private Dictionary<string, Action<string[]>> commands;
+
+        protected override PluginMetadata CreateMetadata()
+        {
+            return new PluginMetadata
+            {
+                Id = "console-commands",
+                Name = "Console Commands",
+                Version = new Version(1, 0, 0),
+                Author = "Engine Developer",
+                Description = "Adds in-game console with custom commands",
+                MinEngineVersion = new Version(1, 0, 0),
+                Tags = { "Debug", "Console", "Commands" }
+            };
+        }
+
+        public override void OnLoad(PluginContext context)
+        {
+            context.LogInfo("Console Commands plugin loading...");
+            commands = new Dictionary<string, Action<string[]>>();
+            
+            // Register built-in commands
+            RegisterCommand("help", HelpCommand);
+            RegisterCommand("clear", ClearCommand);
+            RegisterCommand("plugins", PluginsCommand);
+            
+            context.RegisterService("ConsoleCommands", this);
+        }
+
+        public override void OnInitialize(PluginContext context)
+        {
+            context.LogInfo("Console Commands initialized");
+        }
+
+        public void RegisterCommand(string name, Action<string[]> handler)
+        {
+            commands[name.ToLower()] = handler;
+        }
+
+        public void ExecuteCommand(string commandLine)
+        {
+            if (string.IsNullOrWhiteSpace(commandLine))
+                return;
+
+            var parts = commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0)
+                return;
+
+            var commandName = parts[0].ToLower();
+            var args = parts.Length > 1 ? parts[1..] : Array.Empty<string>();
+
+            if (commands.TryGetValue(commandName, out var handler))
+            {
+                handler(args);
+            }
+            else
+            {
+                Console.WriteLine($"Unknown command: {commandName}");
+            }
+        }
+
+        private void HelpCommand(string[] args)
+        {
+            Console.WriteLine("Available commands:");
+            foreach (var cmd in commands.Keys)
+            {
+                Console.WriteLine($"  - {cmd}");
+            }
+        }
+
+        private void ClearCommand(string[] args)
+        {
+            Console.Clear();
+        }
+
+        private void PluginsCommand(string[] args)
+        {
+            Console.WriteLine("This would list all loaded plugins");
+        }
+
+        public override void OnUnload(PluginContext context)
+        {
+            context.UnregisterService("ConsoleCommands");
+            context.LogInfo("Console Commands unloaded");
+        }
+    }
+
+    /// <summary>
+    /// Plugin for procedural geometry manipulation and effects.
+    /// Allows real-time mesh deformation for dynamic visual effects.
+    /// </summary>
+    [Plugin("procedural-geometry", "Procedural Geometry")]
+    public class ProceduralGeometryPlugin : Plugin
+    {
+        private Dictionary<string, GeometryManipulator> manipulators;
+        private List<DeformationEffect> activeEffects;
+
+        protected override PluginMetadata CreateMetadata()
+        {
+            return new PluginMetadata
+            {
+                Id = "procedural-geometry",
+                Name = "Procedural Geometry",
+                Version = new Version(1, 0, 0),
+                Author = "Engine Developer",
+                Description = "Manipulate game object geometry procedurally for dynamic effects",
+                MinEngineVersion = new Version(1, 0, 0),
+                Tags = { "Graphics", "Effects", "Geometry", "Procedural" }
+            };
+        }
+
+        public override void OnLoad(PluginContext context)
+        {
+            context.LogInfo("Procedural Geometry plugin loading...");
+            manipulators = new Dictionary<string, GeometryManipulator>();
+            activeEffects = new List<DeformationEffect>();
+            context.RegisterService("ProceduralGeometry", this);
+        }
+
+        public override void OnInitialize(PluginContext context)
+        {
+            context.LogInfo("Procedural Geometry initialized");
+        }
+
+        public override void OnUpdate(PluginContext context, float deltaTime)
+        {
+            // Update all active deformation effects
+            for (int i = activeEffects.Count - 1; i >= 0; i--)
+            {
+                var effect = activeEffects[i];
+                effect.Time += deltaTime;
+
+                if (effect.IsActive)
+                {
+                    ApplyEffect(effect);
+                }
+                else
+                {
+                    activeEffects.RemoveAt(i);
+                }
+            }
+        }
+
+        private void ApplyEffect(DeformationEffect effect)
+        {
+            if (!manipulators.TryGetValue(effect.TargetId, out var manipulator))
+                return;
+
+            switch (effect.Type)
+            {
+                case EffectType.Wave:
+                    ApplyWave(manipulator, effect);
+                    break;
+                case EffectType.Twist:
+                    ApplyTwist(manipulator, effect);
+                    break;
+                case EffectType.Bend:
+                    ApplyBend(manipulator, effect);
+                    break;
+                case EffectType.Inflate:
+                    ApplyInflate(manipulator, effect);
+                    break;
+                case EffectType.Noise:
+                    ApplyNoise(manipulator, effect);
+                    break;
+                case EffectType.Ripple:
+                    ApplyRipple(manipulator, effect);
+                    break;
+                case EffectType.Pulse:
+                    ApplyPulse(manipulator, effect);
+                    break;
+                case EffectType.Explode:
+                    ApplyExplode(manipulator, effect);
+                    break;
+            }
+
+            manipulator.UpdateMesh();
+        }
+
+        private void ApplyWave(GeometryManipulator manipulator, DeformationEffect effect)
+        {
+            float frequency = effect.GetParameter("Frequency", 2f);
+            float amplitude = effect.GetParameter("Amplitude", 0.5f);
+            Vector3 direction = effect.GetParameter("Direction", Vector3.Up);
+
+            for (int i = 0; i < manipulator.VertexCount; i++)
+            {
+                Vector3 original = manipulator.GetOriginalVertex(i);
+                float offset = (float)Math.Sin(original.X * frequency + effect.Time * 3f) * amplitude;
+                manipulator.SetVertex(i, original + direction * offset);
+            }
+        }
+
+        private void ApplyTwist(GeometryManipulator manipulator, DeformationEffect effect)
+        {
+            float amount = effect.GetParameter("Amount", 1f);
+            Vector3 axis = effect.GetParameter("Axis", Vector3.Up);
+
+            for (int i = 0; i < manipulator.VertexCount; i++)
+            {
+                Vector3 original = manipulator.GetOriginalVertex(i);
+                float height = Vector3.Dot(original, axis);
+                float angle = height * amount + effect.Time * 2f;
+
+                Vector3 perpendicular = Vector3.Cross(axis, Vector3.Forward);
+                if (perpendicular.LengthSquared() < 0.001f)
+                    perpendicular = Vector3.Cross(axis, Vector3.Right);
+
+                perpendicular.Normalize();
+                Vector3 binormal = Vector3.Cross(axis, perpendicular);
+
+                float cos = (float)Math.Cos(angle);
+                float sin = (float)Math.Sin(angle);
+
+                Vector3 rotated = new Vector3(
+                    original.X * cos - original.Z * sin,
+                    original.Y,
+                    original.X * sin + original.Z * cos
+                );
+
+                manipulator.SetVertex(i, rotated);
+            }
+        }
+
+        private void ApplyBend(GeometryManipulator manipulator, DeformationEffect effect)
+        {
+            float amount = effect.GetParameter("Amount", 0.5f);
+            Vector3 direction = effect.GetParameter("Direction", Vector3.Right);
+
+            for (int i = 0; i < manipulator.VertexCount; i++)
+            {
+                Vector3 original = manipulator.GetOriginalVertex(i);
+                float bendFactor = original.Y * amount;
+                manipulator.SetVertex(i, original + direction * bendFactor);
+            }
+        }
+
+        private void ApplyInflate(GeometryManipulator manipulator, DeformationEffect effect)
+        {
+            float amount = effect.GetParameter("Amount", 1f);
+            Vector3 center = effect.GetParameter("Center", Vector3.Zero);
+
+            for (int i = 0; i < manipulator.VertexCount; i++)
+            {
+                Vector3 original = manipulator.GetOriginalVertex(i);
+                Vector3 direction = Vector3.Normalize(original - center);
+                float scale = 1f + amount * (float)Math.Sin(effect.Time * 2f);
+                manipulator.SetVertex(i, original + direction * scale * 0.1f);
+            }
+        }
+
+        private void ApplyNoise(GeometryManipulator manipulator, DeformationEffect effect)
+        {
+            float scale = effect.GetParameter("Scale", 1f);
+            float speed = effect.GetParameter("Speed", 1f);
+
+            for (int i = 0; i < manipulator.VertexCount; i++)
+            {
+                Vector3 original = manipulator.GetOriginalVertex(i);
+                float noise = PerlinNoise(original.X * scale, original.Z * scale, effect.Time * speed);
+                manipulator.SetVertex(i, original + Vector3.Up * noise);
+            }
+        }
+
+        private void ApplyRipple(GeometryManipulator manipulator, DeformationEffect effect)
+        {
+            float frequency = effect.GetParameter("Frequency", 5f);
+            float amplitude = effect.GetParameter("Amplitude", 0.3f);
+            Vector3 center = effect.GetParameter("Center", Vector3.Zero);
+
+            for (int i = 0; i < manipulator.VertexCount; i++)
+            {
+                Vector3 original = manipulator.GetOriginalVertex(i);
+                float distance = Vector3.Distance(new Vector3(original.X, 0, original.Z), 
+                                                  new Vector3(center.X, 0, center.Z));
+                float offset = (float)Math.Sin(distance * frequency - effect.Time * 4f) * amplitude;
+                manipulator.SetVertex(i, original + Vector3.Up * offset);
+            }
+        }
+
+        private void ApplyPulse(GeometryManipulator manipulator, DeformationEffect effect)
+        {
+            float frequency = effect.GetParameter("Frequency", 2f);
+            float amount = effect.GetParameter("Amount", 0.2f);
+
+            float scale = 1f + (float)Math.Sin(effect.Time * frequency) * amount;
+            for (int i = 0; i < manipulator.VertexCount; i++)
+            {
+                Vector3 original = manipulator.GetOriginalVertex(i);
+                manipulator.SetVertex(i, original * scale);
+            }
+        }
+
+        private void ApplyExplode(GeometryManipulator manipulator, DeformationEffect effect)
+        {
+            float amount = effect.GetParameter("Amount", 1f);
+            Vector3 center = effect.GetParameter("Center", Vector3.Zero);
+
+            for (int i = 0; i < manipulator.VertexCount; i++)
+            {
+                Vector3 original = manipulator.GetOriginalVertex(i);
+                Vector3 direction = Vector3.Normalize(original - center);
+                float distance = effect.Time * amount;
+                manipulator.SetVertex(i, original + direction * distance);
+            }
+        }
+
+        private float PerlinNoise(float x, float y, float z)
+        {
+            // Simple pseudo-perlin noise
+            float value = 0f;
+            value += (float)Math.Sin(x * 1.1f + z * 0.3f) * 0.5f;
+            value += (float)Math.Sin(y * 0.7f + x * 0.5f) * 0.3f;
+            value += (float)Math.Sin(z * 1.3f + y * 0.9f) * 0.2f;
+            return value;
+        }
+
+        public GeometryManipulator CreateManipulator(string id, VertexPositionNormalTexture[] vertices, int[] indices)
+        {
+            var manipulator = new GeometryManipulator(vertices, indices);
+            manipulators[id] = manipulator;
+            return manipulator;
+        }
+
+        public void AddEffect(string targetId, EffectType type, float duration = -1f)
+        {
+            var effect = new DeformationEffect
+            {
+                TargetId = targetId,
+                Type = type,
+                Duration = duration,
+                IsActive = true
+            };
+            activeEffects.Add(effect);
+        }
+
+        public DeformationEffect AddEffect(string targetId, EffectType type, Dictionary<string, object> parameters, float duration = -1f)
+        {
+            var effect = new DeformationEffect
+            {
+                TargetId = targetId,
+                Type = type,
+                Duration = duration,
+                IsActive = true,
+                Parameters = parameters
+            };
+            activeEffects.Add(effect);
+            return effect;
+        }
+
+        public void RemoveEffect(DeformationEffect effect)
+        {
+            activeEffects.Remove(effect);
+        }
+
+        public void RemoveAllEffects(string targetId)
+        {
+            activeEffects.RemoveAll(e => e.TargetId == targetId);
+        }
+
+        public GeometryManipulator GetManipulator(string id)
+        {
+            return manipulators.TryGetValue(id, out var manipulator) ? manipulator : null;
+        }
+
+        public override void OnUnload(PluginContext context)
+        {
+            manipulators.Clear();
+            activeEffects.Clear();
+            context.UnregisterService("ProceduralGeometry");
+            context.LogInfo("Procedural Geometry unloaded");
+        }
+    }
+
+    public enum EffectType
+    {
+        Wave,       // Sine wave deformation
+        Twist,      // Twisting around axis
+        Bend,       // Bending
+        Inflate,    // Inflation/deflation
+        Noise,      // Perlin noise displacement
+        Ripple,     // Radial ripple effect
+        Pulse,      // Pulsing scale
+        Explode     // Explosion from center
+    }
+
+    public class DeformationEffect
+    {
+        public string TargetId { get; set; }
+        public EffectType Type { get; set; }
+        public float Time { get; set; }
+        public float Duration { get; set; } = -1f; // -1 = infinite
+        public bool IsActive => Duration < 0 || Time < Duration;
+        public Dictionary<string, object> Parameters { get; set; } = new Dictionary<string, object>();
+
+        public T GetParameter<T>(string key, T defaultValue)
+        {
+            if (Parameters.TryGetValue(key, out var value) && value is T typed)
+                return typed;
+            return defaultValue;
+        }
+
+        public void SetParameter(string key, object value)
+        {
+            Parameters[key] = value;
+        }
+    }
+
+    public class GeometryManipulator
+    {
+        private VertexPositionNormalTexture[] originalVertices;
+        private VertexPositionNormalTexture[] workingVertices;
+        private int[] indices;
+
+        public int VertexCount => workingVertices.Length;
+        public VertexPositionNormalTexture[] Vertices => workingVertices;
+        public int[] Indices => indices;
+
+        public GeometryManipulator(VertexPositionNormalTexture[] vertices, int[] indices)
+        {
+            this.originalVertices = new VertexPositionNormalTexture[vertices.Length];
+            this.workingVertices = new VertexPositionNormalTexture[vertices.Length];
+            Array.Copy(vertices, this.originalVertices, vertices.Length);
+            Array.Copy(vertices, this.workingVertices, vertices.Length);
+            this.indices = indices;
+        }
+
+        public Vector3 GetOriginalVertex(int index)
+        {
+            return originalVertices[index].Position;
+        }
+
+        public void SetVertex(int index, Vector3 position)
+        {
+            workingVertices[index].Position = position;
+        }
+
+        public void ResetToOriginal()
+        {
+            Array.Copy(originalVertices, workingVertices, originalVertices.Length);
+        }
+
+        public void RecalculateNormals()
+        {
+            // Reset normals
+            for (int i = 0; i < workingVertices.Length; i++)
+            {
+                workingVertices[i].Normal = Vector3.Zero;
+            }
+
+            // Calculate normals from triangles
+            for (int i = 0; i < indices.Length; i += 3)
+            {
+                int i0 = indices[i];
+                int i1 = indices[i + 1];
+                int i2 = indices[i + 2];
+
+                Vector3 v0 = workingVertices[i0].Position;
+                Vector3 v1 = workingVertices[i1].Position;
+                Vector3 v2 = workingVertices[i2].Position;
+
+                Vector3 edge1 = v1 - v0;
+                Vector3 edge2 = v2 - v0;
+                Vector3 normal = Vector3.Cross(edge1, edge2);
+
+                workingVertices[i0].Normal += normal;
+                workingVertices[i1].Normal += normal;
+                workingVertices[i2].Normal += normal;
+            }
+
+            // Normalize
+            for (int i = 0; i < workingVertices.Length; i++)
+            {
+                if (workingVertices[i].Normal.LengthSquared() > 0)
+                {
+                    workingVertices[i].Normal = Vector3.Normalize(workingVertices[i].Normal);
+                }
+            }
+        }
+
+        public void UpdateMesh()
+        {
+            RecalculateNormals();
+        }
+
+        public void ApplyTransform(Matrix transform)
+        {
+            for (int i = 0; i < workingVertices.Length; i++)
+            {
+                workingVertices[i].Position = Vector3.Transform(originalVertices[i].Position, transform);
+            }
+            RecalculateNormals();
+        }
+
+        public void ScaleUniform(float scale)
+        {
+            for (int i = 0; i < workingVertices.Length; i++)
+            {
+                workingVertices[i].Position = originalVertices[i].Position * scale;
+            }
+        }
+
+        public void ScaleNonUniform(Vector3 scale)
+        {
+            for (int i = 0; i < workingVertices.Length; i++)
+            {
+                workingVertices[i].Position = originalVertices[i].Position * scale;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Advanced audio player plugin with support for sound effects, music, and 3D audio.
+    /// </summary>
+    [Plugin("audio-player", "Audio Player")]
+    public class AudioPlayerPlugin : Plugin
+    {
+        private Dictionary<string, SoundEffect> soundEffects;
+        private Dictionary<string, SoundEffectInstance> soundInstances;
+        private Dictionary<string, Song> musicTracks;
+        private List<AudioChannel> channels;
+        private AudioListener listener;
+        private float masterVolume = 1f;
+        private float sfxVolume = 1f;
+        private float musicVolume = 1f;
+        private string currentMusic;
+        private bool musicEnabled = true;
+        private bool sfxEnabled = true;
+
+        protected override PluginMetadata CreateMetadata()
+        {
+            return new PluginMetadata
+            {
+                Id = "audio-player",
+                Name = "Audio Player",
+                Version = new Version(1, 0, 0),
+                Author = "Engine Developer",
+                Description = "Advanced audio system with 2D/3D sound effects and music playback",
+                MinEngineVersion = new Version(1, 0, 0),
+                Priority = 50,
+                Tags = { "Audio", "Sound", "Music", "SFX" }
+            };
+        }
+
+        public override void OnLoad(PluginContext context)
+        {
+            context.LogInfo("Audio Player plugin loading...");
+            
+            soundEffects = new Dictionary<string, SoundEffect>();
+            soundInstances = new Dictionary<string, SoundEffectInstance>();
+            musicTracks = new Dictionary<string, Song>();
+            channels = new List<AudioChannel>();
+            listener = new AudioListener();
+            
+            // Create default channels
+            channels.Add(new AudioChannel("Master", 1f));
+            channels.Add(new AudioChannel("SFX", 1f));
+            channels.Add(new AudioChannel("Music", 1f));
+            channels.Add(new AudioChannel("Ambient", 0.7f));
+            channels.Add(new AudioChannel("UI", 0.8f));
+            channels.Add(new AudioChannel("Voice", 1f));
+            
+            context.RegisterService("AudioPlayer", this);
+        }
+
+        public override void OnInitialize(PluginContext context)
+        {
+            context.LogInfo("Audio Player initialized");
+            
+            // Subscribe to events
+            context.Subscribe(OnAudioEvent);
+            
+            // Load default audio settings
+            LoadAudioSettings(context);
+        }
+
+        private void LoadAudioSettings(PluginContext context)
+        {
+            var settings = context.GetSharedData<AudioSettings>("AudioSettings");
+            if (settings != null)
+            {
+                masterVolume = settings.MasterVolume;
+                sfxVolume = settings.SFXVolume;
+                musicVolume = settings.MusicVolume;
+                musicEnabled = settings.MusicEnabled;
+                sfxEnabled = settings.SFXEnabled;
+            }
+        }
+
+        private void OnAudioEvent(PluginEvent evt)
+        {
+            switch (evt.EventType)
+            {
+                case "PlaySound":
+                    var soundId = evt.GetData<string>("SoundId");
+                    var position = evt.GetData<Vector3?>("Position");
+                    if (position.HasValue)
+                        PlaySound3D(soundId, position.Value);
+                    else
+                        PlaySound(soundId);
+                    break;
+                    
+                case "PlayMusic":
+                    var musicId = evt.GetData<string>("MusicId");
+                    PlayMusic(musicId);
+                    break;
+                    
+                case "StopMusic":
+                    StopMusic();
+                    break;
+            }
+        }
+
+        public override void OnUpdate(PluginContext context, float deltaTime)
+        {
+            // Update 3D audio listener position (would come from camera)
+            var listenerPos = context.GetSharedData<Vector3?>("ListenerPosition");
+            var listenerForward = context.GetSharedData<Vector3?>("ListenerForward");
+            var listenerUp = context.GetSharedData<Vector3?>("ListenerUp");
+            
+            if (listenerPos.HasValue)
+                listener.Position = listenerPos.Value;
+            if (listenerForward.HasValue)
+                listener.Forward = listenerForward.Value;
+            if (listenerUp.HasValue)
+                listener.Up = listenerUp.Value;
+            
+            // Clean up finished sound instances
+            CleanupFinishedSounds();
+            
+            // Update music fade effects
+            UpdateMusicFade(deltaTime);
+        }
+
+        private void CleanupFinishedSounds()
+        {
+            var toRemove = new List<string>();
+            foreach (var kvp in soundInstances)
+            {
+                if (kvp.Value.State == SoundState.Stopped)
+                {
+                    kvp.Value.Dispose();
+                    toRemove.Add(kvp.Key);
+                }
+            }
+            
+            foreach (var key in toRemove)
+            {
+                soundInstances.Remove(key);
+            }
+        }
+
+        private float musicFadeTarget = 1f;
+        private float musicFadeSpeed = 2f;
+        private bool isFading = false;
+
+        private void UpdateMusicFade(float deltaTime)
+        {
+            if (!isFading) return;
+            
+            float currentVolume = MediaPlayer.Volume;
+            if (Math.Abs(currentVolume - musicFadeTarget) < 0.01f)
+            {
+                MediaPlayer.Volume = musicFadeTarget;
+                isFading = false;
+            }
+            else
+            {
+                float direction = Math.Sign(musicFadeTarget - currentVolume);
+                MediaPlayer.Volume += direction * musicFadeSpeed * deltaTime;
+                MediaPlayer.Volume = MathHelper.Clamp(MediaPlayer.Volume, 0f, 1f);
+            }
+        }
+
+        // Sound Effect Management
+        public void LoadSound(string id, SoundEffect sound)
+        {
+            soundEffects[id] = sound;
+        }
+
+        public void UnloadSound(string id)
+        {
+            if (soundEffects.ContainsKey(id))
+            {
+                soundEffects.Remove(id);
+            }
+        }
+
+        // 2D Sound Playback
+        public SoundEffectInstance PlaySound(string id, float volume = 1f, float pitch = 0f, float pan = 0f, bool loop = false)
+        {
+            if (!sfxEnabled) return null;
+            
+            if (!soundEffects.TryGetValue(id, out var sound))
+                return null;
+            
+            var instance = sound.CreateInstance();
+            instance.Volume = volume * sfxVolume * masterVolume;
+            instance.Pitch = pitch;
+            instance.Pan = pan;
+            instance.IsLooped = loop;
+            instance.Play();
+            
+            string instanceId = $"{id}_{Guid.NewGuid()}";
+            soundInstances[instanceId] = instance;
+            
+            return instance;
+        }
+
+        public SoundEffectInstance PlaySoundOnChannel(string id, string channel, float volume = 1f, float pitch = 0f, float pan = 0f, bool loop = false)
+        {
+            var channelObj = GetChannel(channel);
+            float channelVolume = channelObj?.Volume ?? 1f;
+            return PlaySound(id, volume * channelVolume, pitch, pan, loop);
+        }
+
+        // 3D Sound Playback
+        public SoundEffectInstance PlaySound3D(string id, Vector3 position, Vector3 velocity = default, float volume = 1f)
+        {
+            if (!sfxEnabled) return null;
+            
+            if (!soundEffects.TryGetValue(id, out var sound))
+                return null;
+            
+            var instance = sound.CreateInstance();
+            var emitter = new AudioEmitter
+            {
+                Position = position,
+                Velocity = velocity
+            };
+            
+            instance.Apply3D(listener, emitter);
+            instance.Volume = volume * sfxVolume * masterVolume;
+            instance.Play();
+            
+            string instanceId = $"{id}_3D_{Guid.NewGuid()}";
+            soundInstances[instanceId] = instance;
+            
+            return instance;
+        }
+
+        public void UpdateSound3D(SoundEffectInstance instance, Vector3 position, Vector3 velocity = default)
+        {
+            if (instance == null) return;
+            
+            var emitter = new AudioEmitter
+            {
+                Position = position,
+                Velocity = velocity
+            };
+            
+            instance.Apply3D(listener, emitter);
+        }
+
+        // Music Management
+        public void LoadMusic(string id, Song song)
+        {
+            musicTracks[id] = song;
+        }
+
+        public void UnloadMusic(string id)
+        {
+            if (musicTracks.ContainsKey(id))
+            {
+                if (currentMusic == id)
+                    StopMusic();
+                musicTracks.Remove(id);
+            }
+        }
+
+        public void PlayMusic(string id, bool loop = true, bool fadeIn = false)
+        {
+            if (!musicEnabled) return;
+            
+            if (!musicTracks.TryGetValue(id, out var song))
+                return;
+            
+            currentMusic = id;
+            MediaPlayer.IsRepeating = loop;
+            
+            if (fadeIn)
+            {
+                MediaPlayer.Volume = 0f;
+                musicFadeTarget = musicVolume * masterVolume;
+                musicFadeSpeed = 1f;
+                isFading = true;
+            }
+            else
+            {
+                MediaPlayer.Volume = musicVolume * masterVolume;
+            }
+            
+            MediaPlayer.Play(song);
+        }
+
+        public void StopMusic(bool fadeOut = false)
+        {
+            if (fadeOut)
+            {
+                musicFadeTarget = 0f;
+                musicFadeSpeed = 1f;
+                isFading = true;
+                // Would need a callback to actually stop after fade
+            }
+            else
+            {
+                MediaPlayer.Stop();
+                currentMusic = null;
+            }
+        }
+
+        public void PauseMusic()
+        {
+            MediaPlayer.Pause();
+        }
+
+        public void ResumeMusic()
+        {
+            MediaPlayer.Resume();
+        }
+
+        // Volume Control
+        public void SetMasterVolume(float volume)
+        {
+            masterVolume = MathHelper.Clamp(volume, 0f, 1f);
+            UpdateAllVolumes();
+        }
+
+        public void SetSFXVolume(float volume)
+        {
+            sfxVolume = MathHelper.Clamp(volume, 0f, 1f);
+            UpdateSFXVolumes();
+        }
+
+        public void SetMusicVolume(float volume)
+        {
+            musicVolume = MathHelper.Clamp(volume, 0f, 1f);
+            if (!isFading)
+                MediaPlayer.Volume = musicVolume * masterVolume;
+        }
+
+        public void SetChannelVolume(string channel, float volume)
+        {
+            var ch = GetChannel(channel);
+            if (ch != null)
+                ch.Volume = MathHelper.Clamp(volume, 0f, 1f);
+        }
+
+        private void UpdateAllVolumes()
+        {
+            UpdateSFXVolumes();
+            if (!isFading)
+                MediaPlayer.Volume = musicVolume * masterVolume;
+        }
+
+        private void UpdateSFXVolumes()
+        {
+            foreach (var instance in soundInstances.Values)
+            {
+                // Store original volume ratio and reapply with new master
+                float currentRatio = instance.Volume / (sfxVolume * masterVolume);
+                instance.Volume = currentRatio * sfxVolume * masterVolume;
+            }
+        }
+
+        // Channel Management
+        public AudioChannel GetChannel(string name)
+        {
+            return channels.Find(c => c.Name == name);
+        }
+
+        public void AddChannel(string name, float volume = 1f)
+        {
+            if (GetChannel(name) == null)
+            {
+                channels.Add(new AudioChannel(name, volume));
+            }
+        }
+
+        public void RemoveChannel(string name)
+        {
+            channels.RemoveAll(c => c.Name == name);
+        }
+
+        // Enable/Disable
+        public void SetMusicEnabled(bool enabled)
+        {
+            musicEnabled = enabled;
+            if (!enabled)
+                StopMusic();
+        }
+
+        public void SetSFXEnabled(bool enabled)
+        {
+            sfxEnabled = enabled;
+            if (!enabled)
+                StopAllSounds();
+        }
+
+        public void StopAllSounds()
+        {
+            foreach (var instance in soundInstances.Values)
+            {
+                instance.Stop();
+                instance.Dispose();
+            }
+            soundInstances.Clear();
+        }
+
+        // Getters
+        public float MasterVolume => masterVolume;
+        public float SFXVolume => sfxVolume;
+        public float MusicVolume => musicVolume;
+        public bool IsMusicPlaying => MediaPlayer.State == MediaState.Playing;
+        public bool IsMusicPaused => MediaPlayer.State == MediaState.Paused;
+        public string CurrentMusic => currentMusic;
+        public AudioListener Listener => listener;
+
+        // Advanced Features
+        public void PlaySoundAtPosition(string id, Vector3 position, float minDistance = 1f, float maxDistance = 100f)
+        {
+            if (!sfxEnabled) return;
+            
+            // Calculate distance-based volume
+            float distance = Vector3.Distance(position, listener.Position);
+            float volumeMultiplier = 1f;
+            
+            if (distance > minDistance)
+            {
+                volumeMultiplier = 1f - MathHelper.Clamp((distance - minDistance) / (maxDistance - minDistance), 0f, 1f);
+            }
+            
+            PlaySound3D(id, position, default, volumeMultiplier);
+        }
+
+        public void PlayRandomSound(string[] soundIds, float volume = 1f, float pitchVariation = 0.2f)
+        {
+            if (soundIds.Length == 0) return;
+            
+            var random = new Random();
+            string selectedId = soundIds[random.Next(soundIds.Length)];
+            float pitch = (float)(random.NextDouble() * pitchVariation * 2 - pitchVariation);
+            
+            PlaySound(selectedId, volume, pitch);
+        }
+
+        public SoundEffectInstance LoopSound(string id, float volume = 1f)
+        {
+            return PlaySound(id, volume, 0f, 0f, true);
+        }
+
+        public void StopSound(SoundEffectInstance instance)
+        {
+            if (instance != null)
+            {
+                instance.Stop();
+            }
+        }
+
+        public void CrossfadeMusic(string newMusicId, float fadeTime = 2f)
+        {
+            if (currentMusic != null)
+            {
+                // Fade out current, then fade in new
+                musicFadeTarget = 0f;
+                musicFadeSpeed = 1f / fadeTime;
+                isFading = true;
+                
+                // In a real implementation, you'd queue the new track to play after fade
+            }
+            
+            PlayMusic(newMusicId, true, true);
+        }
+
+        public override void OnUnload(PluginContext context)
+        {
+            // Stop all audio
+            StopAllSounds();
+            StopMusic();
+            
+            // Dispose all resources
+            foreach (var instance in soundInstances.Values)
+            {
+                instance.Dispose();
+            }
+            soundInstances.Clear();
+            soundEffects.Clear();
+            musicTracks.Clear();
+            
+            context.UnregisterService("AudioPlayer");
+            context.LogInfo("Audio Player unloaded");
+        }
+
+        // Save/Load Settings
+        public AudioSettings GetSettings()
+        {
+            return new AudioSettings
+            {
+                MasterVolume = masterVolume,
+                SFXVolume = sfxVolume,
+                MusicVolume = musicVolume,
+                MusicEnabled = musicEnabled,
+                SFXEnabled = sfxEnabled
+            };
+        }
+
+        public void ApplySettings(AudioSettings settings)
+        {
+            masterVolume = settings.MasterVolume;
+            sfxVolume = settings.SFXVolume;
+            musicVolume = settings.MusicVolume;
+            musicEnabled = settings.MusicEnabled;
+            sfxEnabled = settings.SFXEnabled;
+            UpdateAllVolumes();
+        }
+    }
+
+    public class AudioChannel
+    {
+        public string Name { get; set; }
+        public float Volume { get; set; }
+        public bool Muted { get; set; }
+
+        public AudioChannel(string name, float volume = 1f)
+        {
+            Name = name;
+            Volume = volume;
+            Muted = false;
+        }
+    }
+
+    public class AudioSettings
+    {
+        public float MasterVolume { get; set; } = 1f;
+        public float SFXVolume { get; set; } = 1f;
+        public float MusicVolume { get; set; } = 1f;
+        public bool MusicEnabled { get; set; } = true;
+        public bool SFXEnabled { get; set; } = true;
+    }
+
+    /// <summary>
+    /// Video player plugin for playing video files, cutscenes, and in-game video content.
+    /// </summary>
+    [Plugin("video-player", "Video Player")]
+    public class VideoPlayerPlugin : Plugin
+    {
+        private Dictionary<string, Video> videos;
+        private Dictionary<string, VideoPlayerData> videoPlayers;
+        private VideoPlayerData currentPlayer;
+        private string currentVideoId;
+        private Texture2D videoTexture;
+        private GraphicsDevice graphicsDevice;
+        private List<VideoPlaylistItem> playlist;
+        private int currentPlaylistIndex = -1;
+        private bool playlistMode = false;
+        private Dictionary<string, List<Subtitle>> subtitles;
+        private float videoVolume = 1f;
+        private bool videosEnabled = true;
+
+        protected override PluginMetadata CreateMetadata()
+        {
+            return new PluginMetadata
+            {
+                Id = "video-player",
+                Name = "Video Player",
+                Version = new Version(1, 0, 0),
+                Author = "Engine Developer",
+                Description = "Video playback system for cutscenes, in-game videos, and media content",
+                MinEngineVersion = new Version(1, 0, 0),
+                Priority = 40,
+                Tags = { "Video", "Media", "Cutscenes", "Playback" }
+            };
+        }
+
+        public override void OnLoad(PluginContext context)
+        {
+            context.LogInfo("Video Player plugin loading...");
+            
+            videos = new Dictionary<string, Video>();
+            videoPlayers = new Dictionary<string, VideoPlayerData>();
+            playlist = new List<VideoPlaylistItem>();
+            subtitles = new Dictionary<string, List<Subtitle>>();
+            
+            // Get graphics device from shared data
+            graphicsDevice = context.GetSharedData<GraphicsDevice>("GraphicsDevice");
+            
+            context.RegisterService("VideoPlayer", this);
+        }
+
+        public override void OnInitialize(PluginContext context)
+        {
+            context.LogInfo("Video Player initialized");
+            
+            // Subscribe to events
+            context.Subscribe(OnVideoEvent);
+            
+            // Load video settings
+            LoadVideoSettings(context);
+        }
+
+        private void LoadVideoSettings(PluginContext context)
+        {
+            var settings = context.GetSharedData<VideoSettings>("VideoSettings");
+            if (settings != null)
+            {
+                videoVolume = settings.VideoVolume;
+                videosEnabled = settings.VideosEnabled;
+            }
+        }
+
+        private void OnVideoEvent(PluginEvent evt)
+        {
+            switch (evt.EventType)
+            {
+                case "PlayVideo":
+                    var videoId = evt.GetData<string>("VideoId");
+                    var loop = evt.GetData<bool?>("Loop") ?? false;
+                    PlayVideo(videoId, loop);
+                    break;
+                    
+                case "PauseVideo":
+                    PauseVideo();
+                    break;
+                    
+                case "ResumeVideo":
+                    ResumeVideo();
+                    break;
+                    
+                case "StopVideo":
+                    StopVideo();
+                    break;
+            }
+        }
+
+        public override void OnUpdate(PluginContext context, float deltaTime)
+        {
+            if (currentPlayer == null) return;
+            
+            var player = currentPlayer.Player;
+            
+            // Update video texture
+            if (player.State == MediaState.Playing)
+            {
+                videoTexture = player.GetTexture();
+                context.SetSharedData("CurrentVideoTexture", videoTexture);
+            }
+            
+            // Check if video finished
+            if (player.State == MediaState.Stopped && currentPlayer.WasPlaying)
+            {
+                OnVideoFinished(context);
+            }
+            
+            currentPlayer.WasPlaying = (player.State == MediaState.Playing);
+            
+            // Update subtitles
+            UpdateSubtitles(context);
+            
+            // Update playlist
+            if (playlistMode && player.State == MediaState.Stopped)
+            {
+                PlayNextInPlaylist();
+            }
+        }
+
+        private void OnVideoFinished(PluginContext context)
+        {
+            // Broadcast video finished event
+            var evt = new PluginEvent("VideoFinished", Metadata.Id);
+            evt.SetData("VideoId", currentVideoId);
+            context.BroadcastEvent(evt);
+            
+            // Handle looping
+            if (currentPlayer.IsLooping)
+            {
+                PlayVideo(currentVideoId, true);
+            }
+        }
+
+        private void UpdateSubtitles(PluginContext context)
+        {
+            if (currentVideoId == null || currentPlayer == null) return;
+            
+            if (subtitles.TryGetValue(currentVideoId, out var subs))
+            {
+                var currentTime = currentPlayer.Player.PlayPosition;
+                var currentSub = subs.FirstOrDefault(s => 
+                    currentTime >= s.StartTime && currentTime <= s.EndTime);
+                
+                if (currentSub != null)
+                {
+                    context.SetSharedData("CurrentSubtitle", currentSub.Text);
+                }
+                else
+                {
+                    context.RemoveSharedData("CurrentSubtitle");
+                }
+            }
+        }
+
+        // Video Management
+        public void LoadVideo(string id, Video video)
+        {
+            videos[id] = video;
+            
+            // Create video player for this video
+            var playerData = new VideoPlayerData
+            {
+                Player = new VideoPlayer(),
+                Video = video
+            };
+            videoPlayers[id] = playerData;
+        }
+
+        public void UnloadVideo(string id)
+        {
+            if (currentVideoId == id)
+                StopVideo();
+                
+            if (videoPlayers.TryGetValue(id, out var playerData))
+            {
+                playerData.Player.Dispose();
+                videoPlayers.Remove(id);
+            }
+            
+            if (videos.ContainsKey(id))
+            {
+                videos.Remove(id);
+            }
+        }
+
+        // Playback Control
+        public void PlayVideo(string id, bool loop = false)
+        {
+            if (!videosEnabled) return;
+            
+            if (!videoPlayers.TryGetValue(id, out var playerData))
+                return;
+            
+            // Stop current video if playing
+            if (currentPlayer != null)
+            {
+                currentPlayer.Player.Stop();
+            }
+            
+            currentVideoId = id;
+            currentPlayer = playerData;
+            currentPlayer.IsLooping = loop;
+            
+            var player = currentPlayer.Player;
+            player.Volume = videoVolume;
+            player.Play(playerData.Video);
+        }
+
+        public void PauseVideo()
+        {
+            if (currentPlayer != null)
+            {
+                currentPlayer.Player.Pause();
+            }
+        }
+
+        public void ResumeVideo()
+        {
+            if (currentPlayer != null && currentPlayer.Player.State == MediaState.Paused)
+            {
+                currentPlayer.Player.Resume();
+            }
+        }
+
+        public void StopVideo()
+        {
+            if (currentPlayer != null)
+            {
+                currentPlayer.Player.Stop();
+                currentVideoId = null;
+                videoTexture = null;
+            }
+        }
+
+        // Playlist Management
+        public void CreatePlaylist(params string[] videoIds)
+        {
+            playlist.Clear();
+            foreach (var id in videoIds)
+            {
+                if (videos.ContainsKey(id))
+                {
+                    playlist.Add(new VideoPlaylistItem { VideoId = id, Loop = false });
+                }
+            }
+        }
+
+        public void AddToPlaylist(string videoId, bool loop = false)
+        {
+            if (videos.ContainsKey(videoId))
+            {
+                playlist.Add(new VideoPlaylistItem { VideoId = videoId, Loop = loop });
+            }
+        }
+
+        public void PlayPlaylist(bool shuffle = false)
+        {
+            if (playlist.Count == 0) return;
+            
+            playlistMode = true;
+            currentPlaylistIndex = 0;
+            
+            if (shuffle)
+            {
+                ShufflePlaylist();
+            }
+            
+            var firstVideo = playlist[0];
+            PlayVideo(firstVideo.VideoId, firstVideo.Loop);
+        }
+
+        public void PlayNextInPlaylist()
+        {
+            if (!playlistMode || playlist.Count == 0) return;
+            
+            currentPlaylistIndex++;
+            if (currentPlaylistIndex >= playlist.Count)
+            {
+                playlistMode = false;
+                currentPlaylistIndex = -1;
+                StopVideo();
+                return;
+            }
+            
+            var nextVideo = playlist[currentPlaylistIndex];
+            PlayVideo(nextVideo.VideoId, nextVideo.Loop);
+        }
+
+        public void PlayPreviousInPlaylist()
+        {
+            if (!playlistMode || playlist.Count == 0) return;
+            
+            currentPlaylistIndex--;
+            if (currentPlaylistIndex < 0)
+            {
+                currentPlaylistIndex = 0;
+            }
+            
+            var prevVideo = playlist[currentPlaylistIndex];
+            PlayVideo(prevVideo.VideoId, prevVideo.Loop);
+        }
+
+        public void StopPlaylist()
+        {
+            playlistMode = false;
+            currentPlaylistIndex = -1;
+            StopVideo();
+        }
+
+        private void ShufflePlaylist()
+        {
+            var random = new Random();
+            playlist = playlist.OrderBy(x => random.Next()).ToList();
+        }
+
+        // Subtitle Management
+        public void LoadSubtitles(string videoId, List<Subtitle> subs)
+        {
+            subtitles[videoId] = subs;
+        }
+
+        public void LoadSubtitlesFromSRT(string videoId, string srtContent)
+        {
+            var subs = ParseSRT(srtContent);
+            subtitles[videoId] = subs;
+        }
+
+        private List<Subtitle> ParseSRT(string srtContent)
+        {
+            var result = new List<Subtitle>();
+            var blocks = srtContent.Split(new[] { "\r\n\r\n", "\n\n" }, StringSplitOptions.RemoveEmptyEntries);
+            
+            foreach (var block in blocks)
+            {
+                var lines = block.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+                if (lines.Length < 3) continue;
+                
+                // Parse timestamp line (e.g., "00:00:01,000 --> 00:00:04,000")
+                var timestamps = lines[1].Split(new[] { " --> " }, StringSplitOptions.None);
+                if (timestamps.Length != 2) continue;
+                
+                var startTime = ParseSRTTimestamp(timestamps[0]);
+                var endTime = ParseSRTTimestamp(timestamps[1]);
+                var text = string.Join("\n", lines.Skip(2));
+                
+                result.Add(new Subtitle
+                {
+                    StartTime = startTime,
+                    EndTime = endTime,
+                    Text = text
+                });
+            }
+            
+            return result;
+        }
+
+        private TimeSpan ParseSRTTimestamp(string timestamp)
+        {
+            // Format: 00:00:01,000
+            var parts = timestamp.Split(':');
+            if (parts.Length != 3) return TimeSpan.Zero;
+            
+            int hours = int.Parse(parts[0]);
+            int minutes = int.Parse(parts[1]);
+            var secondsParts = parts[2].Split(',');
+            int seconds = int.Parse(secondsParts[0]);
+            int milliseconds = int.Parse(secondsParts[1]);
+            
+            return new TimeSpan(0, hours, minutes, seconds, milliseconds);
+        }
+
+        // Volume Control
+        public void SetVideoVolume(float volume)
+        {
+            videoVolume = MathHelper.Clamp(volume, 0f, 1f);
+            if (currentPlayer != null)
+            {
+                currentPlayer.Player.Volume = videoVolume;
+            }
+        }
+
+        public float VideoVolume => videoVolume;
+
+        // Playback Properties
+        public bool IsPlaying => currentPlayer?.Player.State == MediaState.Playing;
+        public bool IsPaused => currentPlayer?.Player.State == MediaState.Paused;
+        public bool IsStopped => currentPlayer?.Player.State == MediaState.Stopped;
+        public string CurrentVideoId => currentVideoId;
+        public Texture2D CurrentTexture => videoTexture;
+        
+        public TimeSpan CurrentPosition => currentPlayer?.Player.PlayPosition ?? TimeSpan.Zero;
+        public TimeSpan VideoDuration => currentPlayer?.Video.Duration ?? TimeSpan.Zero;
+        public float ProgressPercentage => VideoDuration.TotalSeconds > 0 
+            ? (float)(CurrentPosition.TotalSeconds / VideoDuration.TotalSeconds) 
+            : 0f;
+
+        // Seeking
+        public void Seek(TimeSpan position)
+        {
+            // Note: VideoPlayer in MonoGame doesn't support seeking directly
+            // This is a limitation of the framework
+            // You would need to stop and restart the video
+        }
+
+        public void SkipForward(TimeSpan amount)
+        {
+            // Not directly supported by MonoGame VideoPlayer
+        }
+
+        public void SkipBackward(TimeSpan amount)
+        {
+            // Not directly supported by MonoGame VideoPlayer
+        }
+
+        // Video Information
+        public VideoInfo GetVideoInfo(string id)
+        {
+            if (!videos.TryGetValue(id, out var video))
+                return null;
+            
+            return new VideoInfo
+            {
+                Id = id,
+                Duration = video.Duration,
+                Width = video.Width,
+                Height = video.Height,
+                FramesPerSecond = video.FramesPerSecond,
+                VideoSoundtrackType = video.VideoSoundtrackType
+            };
+        }
+
+        // Enable/Disable
+        public void SetVideosEnabled(bool enabled)
+        {
+            videosEnabled = enabled;
+            if (!enabled)
+            {
+                StopVideo();
+            }
+        }
+
+        // Advanced Features
+        public void PlayVideoInRegion(string id, Rectangle region, bool loop = false)
+        {
+            PlayVideo(id, loop);
+            // Store region for rendering
+            // This would be used by your rendering system
+        }
+
+        public void SetPlaybackSpeed(float speed)
+        {
+            // Not supported by MonoGame VideoPlayer
+            // Would require custom video decoding
+        }
+
+        // Cleanup
+        public override void OnUnload(PluginContext context)
+        {
+            // Stop and dispose all video players
+            foreach (var playerData in videoPlayers.Values)
+            {
+                playerData.Player.Stop();
+                playerData.Player.Dispose();
+            }
+            
+            videoPlayers.Clear();
+            videos.Clear();
+            playlist.Clear();
+            subtitles.Clear();
+            
+            context.UnregisterService("VideoPlayer");
+            context.LogInfo("Video Player unloaded");
+        }
+
+        // Settings
+        public VideoSettings GetSettings()
+        {
+            return new VideoSettings
+            {
+                VideoVolume = videoVolume,
+                VideosEnabled = videosEnabled
+            };
+        }
+
+        public void ApplySettings(VideoSettings settings)
+        {
+            videoVolume = settings.VideoVolume;
+            videosEnabled = settings.VideosEnabled;
+            
+            if (currentPlayer != null)
+            {
+                currentPlayer.Player.Volume = videoVolume;
+            }
+        }
+    }
+
+    public class VideoPlayerData
+    {
+        public VideoPlayer Player { get; set; }
+        public Video Video { get; set; }
+        public bool IsLooping { get; set; }
+        public bool WasPlaying { get; set; }
+    }
+
+    public class VideoPlaylistItem
+    {
+        public string VideoId { get; set; }
+        public bool Loop { get; set; }
+    }
+
+    public class Subtitle
+    {
+        public TimeSpan StartTime { get; set; }
+        public TimeSpan EndTime { get; set; }
+        public string Text { get; set; }
+    }
+
+    public class VideoInfo
+    {
+        public string Id { get; set; }
+        public TimeSpan Duration { get; set; }
+        public int Width { get; set; }
+        public int Height { get; set; }
+        public float FramesPerSecond { get; set; }
+        public VideoSoundtrackType VideoSoundtrackType { get; set; }
+    }
+
+    public class VideoSettings
+    {
+        public float VideoVolume { get; set; } = 1f;
+        public bool VideosEnabled { get; set; } = true;
+    }
+
+    /// <summary>
+    /// UI System plugin with HTML/CSS-based interface creation and rendering.
+    /// </summary>
+    [Plugin("ui-system", "UI System")]
+    public class UISystemPlugin : Plugin
+    {
+        private Dictionary<string, UIDocument> documents;
+        private UIDocument activeDocument;
+        private SpriteBatch spriteBatch;
+        private GraphicsDevice graphicsDevice;
+        private Dictionary<string, SpriteFont> fonts;
+        private Dictionary<string, Texture2D> textures;
+        private Dictionary<string, Action<UIElement>> eventHandlers;
+        private UIElement hoveredElement;
+        private UIElement focusedElement;
+        private MouseState previousMouseState;
+        private KeyboardState previousKeyboardState;
+        private Texture2D pixelTexture;
+
+        protected override PluginMetadata CreateMetadata()
+        {
+            return new PluginMetadata
+            {
+                Id = "ui-system",
+                Name = "UI System",
+                Version = new Version(1, 0, 0),
+                Author = "Engine Developer",
+                Description = "HTML/CSS-based UI system for in-game and out-of-game interfaces",
+                MinEngineVersion = new Version(1, 0, 0),
+                Priority = 90,
+                Tags = { "UI", "HTML", "CSS", "Interface", "HUD" }
+            };
+        }
+
+        public override void OnLoad(PluginContext context)
+        {
+            context.LogInfo("UI System plugin loading...");
+            
+            documents = new Dictionary<string, UIDocument>();
+            fonts = new Dictionary<string, SpriteFont>();
+            textures = new Dictionary<string, Texture2D>();
+            eventHandlers = new Dictionary<string, Action<UIElement>>();
+            
+            graphicsDevice = context.GetSharedData<GraphicsDevice>("GraphicsDevice");
+            if (graphicsDevice != null)
+            {
+                spriteBatch = new SpriteBatch(graphicsDevice);
+                pixelTexture = CreatePixelTexture();
+            }
+            
+            context.RegisterService("UISystem", this);
+        }
+
+        public override void OnInitialize(PluginContext context)
+        {
+            context.LogInfo("UI System initialized");
+            context.Subscribe(OnUIEvent);
+        }
+
+        private Texture2D CreatePixelTexture()
+        {
+            var texture = new Texture2D(graphicsDevice, 1, 1);
+            texture.SetData(new[] { Color.White });
+            return texture;
+        }
+
+        private void OnUIEvent(PluginEvent evt)
+        {
+            if (evt.EventType == "LoadUI")
+            {
+                var id = evt.GetData<string>("Id");
+                var html = evt.GetData<string>("HTML");
+                var css = evt.GetData<string>("CSS");
+                LoadUI(id, html, css);
+            }
+            else if (evt.EventType == "ShowUI")
+            {
+                var id = evt.GetData<string>("Id");
+                ShowUI(id);
+            }
+            else if (evt.EventType == "HideUI")
+            {
+                HideUI();
+            }
+        }
+
+        public override void OnUpdate(PluginContext context, float deltaTime)
+        {
+            if (activeDocument == null || !activeDocument.IsVisible) return;
+            
+            // Update input
+            var mouseState = Mouse.GetState();
+            var keyboardState = Keyboard.GetState();
+            
+            // Handle mouse hover and click
+            HandleMouseInput(mouseState);
+            
+            // Handle keyboard input
+            HandleKeyboardInput(keyboardState);
+            
+            previousMouseState = mouseState;
+            previousKeyboardState = keyboardState;
+        }
+
+        private void HandleMouseInput(MouseState mouseState)
+        {
+            Vector2 mousePosition = new Vector2(mouseState.X, mouseState.Y);
+            
+            // Find element under mouse
+            UIElement elementUnderMouse = FindElementAtPosition(activeDocument.Root, mousePosition);
+            
+            // Handle hover
+            if (elementUnderMouse != hoveredElement)
+            {
+                if (hoveredElement != null)
+                {
+                    hoveredElement.IsHovered = false;
+                    TriggerEvent(hoveredElement, "onmouseout");
+                }
+                
+                hoveredElement = elementUnderMouse;
+                
+                if (hoveredElement != null)
+                {
+                    hoveredElement.IsHovered = true;
+                    TriggerEvent(hoveredElement, "onmouseover");
+                }
+            }
+            
+            // Handle click
+            if (mouseState.LeftButton == ButtonState.Pressed && 
+                previousMouseState.LeftButton == ButtonState.Released)
+            {
+                if (hoveredElement != null)
+                {
+                    focusedElement = hoveredElement;
+                    TriggerEvent(hoveredElement, "onclick");
+                }
+            }
+        }
+
+        private void HandleKeyboardInput(KeyboardState keyboardState)
+        {
+            if (focusedElement == null || focusedElement.TagName != "input") return;
+            
+            // Handle text input for focused input elements
+            var pressedKeys = keyboardState.GetPressedKeys();
+            foreach (var key in pressedKeys)
+            {
+                if (!previousKeyboardState.IsKeyDown(key))
+                {
+                    HandleKeyPress(focusedElement, key, keyboardState);
+                }
+            }
+        }
+
+        private void HandleKeyPress(UIElement element, Keys key, KeyboardState keyboardState)
+        {
+            bool shift = keyboardState.IsKeyDown(Keys.LeftShift) || keyboardState.IsKeyDown(Keys.RightShift);
+            
+            if (key == Keys.Back && element.TextContent.Length > 0)
+            {
+                element.TextContent = element.TextContent.Substring(0, element.TextContent.Length - 1);
+            }
+            else if (key == Keys.Space)
+            {
+                element.TextContent += " ";
+            }
+            else if (key >= Keys.A && key <= Keys.Z)
+            {
+                char c = (char)('a' + (key - Keys.A));
+                if (shift) c = char.ToUpper(c);
+                element.TextContent += c;
+            }
+            else if (key >= Keys.D0 && key <= Keys.D9 && !shift)
+            {
+                element.TextContent += (char)('0' + (key - Keys.D0));
+            }
+        }
+
+        private UIElement FindElementAtPosition(UIElement element, Vector2 position)
+        {
+            if (element == null || !element.ComputedStyle.Visible) return null;
+            
+            // Check children first (front to back)
+            for (int i = element.Children.Count - 1; i >= 0; i--)
+            {
+                var found = FindElementAtPosition(element.Children[i], position);
+                if (found != null) return found;
+            }
+            
+            // Check this element
+            if (element.Bounds.Contains(position))
+            {
+                return element;
+            }
+            
+            return null;
+        }
+
+        private void TriggerEvent(UIElement element, string eventName)
+        {
+            string handlerId = element.GetAttribute(eventName);
+            if (!string.IsNullOrEmpty(handlerId) && eventHandlers.TryGetValue(handlerId, out var handler))
+            {
+                handler(element);
+            }
+        }
+
+        // UI Document Management
+        public void LoadUI(string id, string html, string css = "")
+        {
+            var document = new UIDocument
+            {
+                Id = id,
+                HTML = html,
+                CSS = css
+            };
+            
+            // Parse HTML
+            document.Root = ParseHTML(html);
+            
+            // Parse and apply CSS
+            if (!string.IsNullOrEmpty(css))
+            {
+                var styles = ParseCSS(css);
+                ApplyStyles(document.Root, styles);
+            }
+            
+            // Calculate layout
+            CalculateLayout(document.Root, new Rectangle(0, 0, graphicsDevice.Viewport.Width, graphicsDevice.Viewport.Height));
+            
+            documents[id] = document;
+        }
+
+        public void ShowUI(string id)
+        {
+            if (documents.TryGetValue(id, out var document))
+            {
+                activeDocument = document;
+                activeDocument.IsVisible = true;
+            }
+        }
+
+        public void HideUI()
+        {
+            if (activeDocument != null)
+            {
+                activeDocument.IsVisible = false;
+            }
+        }
+
+        public void UnloadUI(string id)
+        {
+            if (activeDocument?.Id == id)
+            {
+                HideUI();
+            }
+            documents.Remove(id);
+        }
+
+        // HTML Parser
+        private UIElement ParseHTML(string html)
+        {
+            try
+            {
+                // Wrap in root if not present
+                if (!html.TrimStart().StartsWith("<"))
+                {
+                    html = $"<div>{html}</div>";
+                }
+                
+                var doc = XDocument.Parse(html);
+                return ParseElement(doc.Root);
+            }
+            catch
+            {
+                // Fallback: create simple div
+                return new UIElement { TagName = "div", TextContent = html };
+            }
+        }
+
+        private UIElement ParseElement(XElement xElement)
+        {
+            var element = new UIElement
+            {
+                TagName = xElement.Name.LocalName.ToLower()
+            };
+            
+            // Parse attributes
+            foreach (var attr in xElement.Attributes())
+            {
+                element.SetAttribute(attr.Name.LocalName, attr.Value);
+            }
+            
+            // Parse children
+            foreach (var child in xElement.Elements())
+            {
+                var childElement = ParseElement(child);
+                childElement.Parent = element;
+                element.Children.Add(childElement);
+            }
+            
+            // Parse text content
+            if (!xElement.HasElements && !string.IsNullOrWhiteSpace(xElement.Value))
+            {
+                element.TextContent = xElement.Value.Trim();
+            }
+            
+            return element;
+        }
+
+        // CSS Parser
+        private Dictionary<string, Dictionary<string, string>> ParseCSS(string css)
+        {
+            var styles = new Dictionary<string, Dictionary<string, string>>();
+            
+            // Simple CSS parser
+            var rulePattern = @"([^{]+)\{([^}]+)\}";
+            var matches = Regex.Matches(css, rulePattern);
+            
+            foreach (Match match in matches)
+            {
+                string selector = match.Groups[1].Value.Trim();
+                string rulesText = match.Groups[2].Value;
+                
+                var properties = new Dictionary<string, string>();
+                var propertyMatches = Regex.Matches(rulesText, @"([^:]+):([^;]+);?");
+                
+                foreach (Match propMatch in propertyMatches)
+                {
+                    string property = propMatch.Groups[1].Value.Trim();
+                    string value = propMatch.Groups[2].Value.Trim();
+                    properties[property] = value;
+                }
+                
+                styles[selector] = properties;
+            }
+            
+            return styles;
+        }
+
+        private void ApplyStyles(UIElement element, Dictionary<string, Dictionary<string, string>> styles)
+        {
+            // Apply tag styles
+            if (styles.TryGetValue(element.TagName, out var tagStyles))
+            {
+                ApplyStyleProperties(element, tagStyles);
+            }
+            
+            // Apply class styles
+            string className = element.GetAttribute("class");
+            if (!string.IsNullOrEmpty(className))
+            {
+                if (styles.TryGetValue("." + className, out var classStyles))
+                {
+                    ApplyStyleProperties(element, classStyles);
+                }
+            }
+            
+            // Apply id styles
+            string id = element.GetAttribute("id");
+            if (!string.IsNullOrEmpty(id))
+            {
+                if (styles.TryGetValue("#" + id, out var idStyles))
+                {
+                    ApplyStyleProperties(element, idStyles);
+                }
+            }
+            
+            // Apply inline styles
+            string style = element.GetAttribute("style");
+            if (!string.IsNullOrEmpty(style))
+            {
+                var inlineStyles = new Dictionary<string, string>();
+                var propertyMatches = Regex.Matches(style, @"([^:]+):([^;]+);?");
+                foreach (Match match in propertyMatches)
+                {
+                    inlineStyles[match.Groups[1].Value.Trim()] = match.Groups[2].Value.Trim();
+                }
+                ApplyStyleProperties(element, inlineStyles);
+            }
+            
+            // Recursively apply to children
+            foreach (var child in element.Children)
+            {
+                ApplyStyles(child, styles);
+            }
+        }
+
+        private void ApplyStyleProperties(UIElement element, Dictionary<string, string> properties)
+        {
+            var style = element.ComputedStyle;
+            
+            foreach (var prop in properties)
+            {
+                switch (prop.Key.ToLower())
+                {
+                    case "width":
+                        style.Width = ParseSize(prop.Value);
+                        break;
+                    case "height":
+                        style.Height = ParseSize(prop.Value);
+                        break;
+                    case "background-color":
+                    case "background":
+                        style.BackgroundColor = ParseColor(prop.Value);
+                        break;
+                    case "color":
+                        style.TextColor = ParseColor(prop.Value);
+                        break;
+                    case "font-size":
+                        style.FontSize = ParseSize(prop.Value);
+                        break;
+                    case "padding":
+                        style.Padding = ParseBox(prop.Value);
+                        break;
+                    case "margin":
+                        style.Margin = ParseBox(prop.Value);
+                        break;
+                    case "border":
+                        style.BorderWidth = ParseSize(prop.Value.Split(' ')[0]);
+                        if (prop.Value.Contains("solid"))
+                        {
+                            var parts = prop.Value.Split(' ');
+                            if (parts.Length > 2)
+                                style.BorderColor = ParseColor(parts[2]);
+                        }
+                        break;
+                    case "border-radius":
+                        style.BorderRadius = ParseSize(prop.Value);
+                        break;
+                    case "position":
+                        style.Position = prop.Value.ToLower();
+                        break;
+                    case "left":
+                        style.Left = ParseSize(prop.Value);
+                        break;
+                    case "top":
+                        style.Top = ParseSize(prop.Value);
+                        break;
+                    case "right":
+                        style.Right = ParseSize(prop.Value);
+                        break;
+                    case "bottom":
+                        style.Bottom = ParseSize(prop.Value);
+                        break;
+                    case "display":
+                        style.Visible = prop.Value.ToLower() != "none";
+                        break;
+                    case "text-align":
+                        style.TextAlign = prop.Value.ToLower();
+                        break;
+                    case "opacity":
+                        style.Opacity = float.Parse(prop.Value);
+                        break;
+                }
+            }
+        }
+
+        private float ParseSize(string value)
+        {
+            if (value.EndsWith("px"))
+                return float.Parse(value.Replace("px", ""));
+            if (value.EndsWith("%"))
+                return float.Parse(value.Replace("%", "")) / 100f;
+            return float.TryParse(value, out float result) ? result : 0f;
+        }
+
+        private Color ParseColor(string value)
+        {
+            value = value.Trim().ToLower();
+            
+            // Named colors
+            if (value == "red") return Color.Red;
+            if (value == "green") return Color.Green;
+            if (value == "blue") return Color.Blue;
+            if (value == "white") return Color.White;
+            if (value == "black") return Color.Black;
+            if (value == "yellow") return Color.Yellow;
+            if (value == "gray" || value == "grey") return Color.Gray;
+            if (value == "transparent") return Color.Transparent;
+            
+            // Hex colors
+            if (value.StartsWith("#"))
+            {
+                value = value.Substring(1);
+                if (value.Length == 6)
+                {
+                    int r = Convert.ToInt32(value.Substring(0, 2), 16);
+                    int g = Convert.ToInt32(value.Substring(2, 2), 16);
+                    int b = Convert.ToInt32(value.Substring(4, 2), 16);
+                    return new Color(r, g, b);
+                }
+            }
+            
+            // RGB/RGBA
+            if (value.StartsWith("rgb"))
+            {
+                var numbers = Regex.Match(value, @"\(([^)]+)\)").Groups[1].Value.Split(',');
+                if (numbers.Length >= 3)
+                {
+                    int r = int.Parse(numbers[0].Trim());
+                    int g = int.Parse(numbers[1].Trim());
+                    int b = int.Parse(numbers[2].Trim());
+                    int a = numbers.Length > 3 ? int.Parse(numbers[3].Trim()) : 255;
+                    return new Color(r, g, b, a);
+                }
+            }
+            
+            return Color.White;
+        }
+
+        private Rectangle ParseBox(string value)
+        {
+            var parts = value.Split(' ');
+            if (parts.Length == 1)
+            {
+                int all = (int)ParseSize(parts[0]);
+                return new Rectangle(all, all, all, all);
+            }
+            else if (parts.Length == 4)
+            {
+                return new Rectangle(
+                    (int)ParseSize(parts[3]), // left
+                    (int)ParseSize(parts[0]), // top
+                    (int)ParseSize(parts[1]), // right
+                    (int)ParseSize(parts[2])  // bottom
+                );
+            }
+            return Rectangle.Empty;
+        }
+
+        // Layout Engine
+        private void CalculateLayout(UIElement element, Rectangle parentBounds)
+        {
+            if (element == null) return;
+            
+            var style = element.ComputedStyle;
+            
+            // Calculate element size
+            int width = style.Width > 0 && style.Width <= 1 
+                ? (int)(parentBounds.Width * style.Width)
+                : (int)style.Width;
+            
+            int height = style.Height > 0 && style.Height <= 1
+                ? (int)(parentBounds.Height * style.Height)
+                : (int)style.Height;
+            
+            // Default sizes for certain elements
+            if (width == 0)
+            {
+                if (element.TagName == "button")
+                    width = 100;
+                else
+                    width = parentBounds.Width;
+            }
+            
+            if (height == 0)
+            {
+                if (element.TagName == "button")
+                    height = 40;
+                else if (element.TagName == "input")
+                    height = 30;
+                else if (!string.IsNullOrEmpty(element.TextContent))
+                    height = 20;
+                else
+                    height = parentBounds.Height;
+            }
+            
+            // Calculate position
+            int x = parentBounds.X + style.Margin.X;
+            int y = parentBounds.Y + style.Margin.Y;
+            
+            if (style.Position == "absolute")
+            {
+                if (style.Left > 0) x = (int)style.Left;
+                if (style.Top > 0) y = (int)style.Top;
+            }
+            
+            element.Bounds = new Rectangle(x, y, width, height);
+            
+            // Layout children
+            int childY = y + style.Padding.Y;
+            foreach (var child in element.Children)
+            {
+                Rectangle childParentBounds = new Rectangle(
+                    x + style.Padding.X,
+                    childY,
+                    width - style.Padding.X - style.Padding.Width,
+                    height - childY + y
+                );
+                
+                CalculateLayout(child, childParentBounds);
+                childY += child.Bounds.Height + child.ComputedStyle.Margin.Height;
+            }
+        }
+
+        // Rendering
+        public void Render()
+        {
+            if (activeDocument == null || !activeDocument.IsVisible) return;
+            
+            spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend);
+            RenderElement(activeDocument.Root);
+            spriteBatch.End();
+        }
+
+        private void RenderElement(UIElement element)
+        {
+            if (element == null || !element.ComputedStyle.Visible) return;
+            
+            var style = element.ComputedStyle;
+            var bounds = element.Bounds;
+            
+            // Apply opacity
+            Color bgColor = style.BackgroundColor * style.Opacity;
+            Color textColor = style.TextColor * style.Opacity;
+            
+            // Render background
+            if (bgColor.A > 0)
+            {
+                spriteBatch.Draw(pixelTexture, bounds, bgColor);
+            }
+            
+            // Render border
+            if (style.BorderWidth > 0)
+            {
+                DrawBorder(bounds, (int)style.BorderWidth, style.BorderColor);
+            }
+            
+            // Render hover state
+            if (element.IsHovered && element.TagName == "button")
+            {
+                spriteBatch.Draw(pixelTexture, bounds, Color.White * 0.2f);
+            }
+            
+            // Render text content
+            if (!string.IsNullOrEmpty(element.TextContent))
+            {
+                RenderText(element);
+            }
+            
+            // Render children
+            foreach (var child in element.Children)
+            {
+                RenderElement(child);
+            }
+        }
+
+        private void RenderText(UIElement element)
+        {
+            var font = GetDefaultFont();
+            if (font == null) return;
+            
+            var bounds = element.Bounds;
+            var style = element.ComputedStyle;
+            
+            Vector2 textSize = font.MeasureString(element.TextContent);
+            Vector2 position = new Vector2(bounds.X + style.Padding.X, bounds.Y + style.Padding.Y);
+            
+            // Text alignment
+            if (style.TextAlign == "center")
+            {
+                position.X = bounds.X + (bounds.Width - textSize.X) / 2;
+            }
+            else if (style.TextAlign == "right")
+            {
+                position.X = bounds.Right - textSize.X - style.Padding.Width;
+            }
+            
+            // Vertical center for buttons
+            if (element.TagName == "button" || element.TagName == "input")
+            {
+                position.Y = bounds.Y + (bounds.Height - textSize.Y) / 2;
+            }
+            
+            spriteBatch.DrawString(font, element.TextContent, position, style.TextColor * style.Opacity);
+        }
+
+        private void DrawBorder(Rectangle bounds, int width, Color color)
+        {
+            // Top
+            spriteBatch.Draw(pixelTexture, new Rectangle(bounds.X, bounds.Y, bounds.Width, width), color);
+            // Bottom
+            spriteBatch.Draw(pixelTexture, new Rectangle(bounds.X, bounds.Bottom - width, bounds.Width, width), color);
+            // Left
+            spriteBatch.Draw(pixelTexture, new Rectangle(bounds.X, bounds.Y, width, bounds.Height), color);
+            // Right
+            spriteBatch.Draw(pixelTexture, new Rectangle(bounds.Right - width, bounds.Y, width, bounds.Height), color);
+        }
+
+        // Event Handling
+        public void RegisterEventHandler(string handlerId, Action<UIElement> handler)
+        {
+            eventHandlers[handlerId] = handler;
+        }
+
+        public void UnregisterEventHandler(string handlerId)
+        {
+            eventHandlers.Remove(handlerId);
+        }
+
+        // Resource Management
+        public void LoadFont(string id, SpriteFont font)
+        {
+            fonts[id] = font;
+        }
+
+        public void LoadTexture(string id, Texture2D texture)
+        {
+            textures[id] = texture;
+        }
+
+        private SpriteFont GetDefaultFont()
+        {
+            return fonts.Values.FirstOrDefault();
+        }
+
+        // Query
+        public UIElement GetElementById(string id)
+        {
+            return FindElementById(activeDocument?.Root, id);
+        }
+
+        private UIElement FindElementById(UIElement element, string id)
+        {
+            if (element == null) return null;
+            if (element.GetAttribute("id") == id) return element;
+            
+            foreach (var child in element.Children)
+            {
+                var found = FindElementById(child, id);
+                if (found != null) return found;
+            }
+            
+            return null;
+        }
+
+        public override void OnUnload(PluginContext context)
+        {
+            documents.Clear();
+            fonts.Clear();
+            textures.Clear();
+            eventHandlers.Clear();
+            spriteBatch?.Dispose();
+            pixelTexture?.Dispose();
+            
+            context.UnregisterService("UISystem");
+            context.LogInfo("UI System unloaded");
+        }
+    }
+
+    public class UIDocument
+    {
+        public string Id { get; set; }
+        public string HTML { get; set; }
+        public string CSS { get; set; }
+        public UIElement Root { get; set; }
+        public bool IsVisible { get; set; }
+    }
+
+    public class UIElement
+    {
+        public string TagName { get; set; }
+        public string TextContent { get; set; } = "";
+        public List<UIElement> Children { get; set; } = new List<UIElement>();
+        public UIElement Parent { get; set; }
+        public Dictionary<string, string> Attributes { get; set; } = new Dictionary<string, string>();
+        public UIStyle ComputedStyle { get; set; } = new UIStyle();
+        public Rectangle Bounds { get; set; }
+        public bool IsHovered { get; set; }
+        
+        public string GetAttribute(string name) => Attributes.TryGetValue(name, out var value) ? value : null;
+        public void SetAttribute(string name, string value) => Attributes[name] = value;
+    }
+
+    public class UIStyle
+    {
+        public float Width { get; set; }
+        public float Height { get; set; }
+        public Color BackgroundColor { get; set; } = Color.Transparent;
+        public Color TextColor { get; set; } = Color.White;
+        public float FontSize { get; set; } = 16;
+        public Rectangle Padding { get; set; } = Rectangle.Empty;
+        public Rectangle Margin { get; set; } = Rectangle.Empty;
+        public float BorderWidth { get; set; }
+        public Color BorderColor { get; set; } = Color.White;
+        public float BorderRadius { get; set; }
+        public string Position { get; set; } = "relative";
+        public float Left { get; set; }
+        public float Top { get; set; }
+        public float Right { get; set; }
+        public float Bottom { get; set; }
+        public bool Visible { get; set; } = true;
+        public string TextAlign { get; set; } = "left";
+        public float Opacity { get; set; } = 1f;
+    }
+
+    /// <summary>
+    /// Network plugin for TCP/IP multiplayer communication.
+    /// </summary>
+    [Plugin("network", "Network System")]
+    public class NetworkPlugin : Plugin
+    {
+        private TcpListener server;
+        private TcpClient client;
+        private Dictionary<string, NetworkClient> connectedClients;
+        private NetworkStream currentStream;
+        private Thread serverThread;
+        private Thread clientThread;
+        private bool isRunning;
+        private bool isServer;
+        private bool isConnected;
+        private string playerName;
+        private string playerId;
+        private Queue<NetworkMessage> incomingMessages;
+        private Queue<NetworkMessage> outgoingMessages;
+        private Dictionary<string, Action<NetworkMessage>> messageHandlers;
+        private Dictionary<string, object> syncedData;
+        private int port = 7777;
+        private object lockObject = new object();
+        private PluginContext pluginContext;
+
+        protected override PluginMetadata CreateMetadata()
+        {
+            return new PluginMetadata
+            {
+                Id = "network",
+                Name = "Network System",
+                Version = new Version(1, 0, 0),
+                Author = "Engine Developer",
+                Description = "TCP/IP networking for multiplayer games",
+                MinEngineVersion = new Version(1, 0, 0),
+                Priority = 80,
+                Tags = { "Network", "Multiplayer", "TCP", "Online" }
+            };
+        }
+
+        public override void OnLoad(PluginContext context)
+        {
+            context.LogInfo("Network plugin loading...");
+            
+            pluginContext = context;
+            connectedClients = new Dictionary<string, NetworkClient>();
+            incomingMessages = new Queue<NetworkMessage>();
+            outgoingMessages = new Queue<NetworkMessage>();
+            messageHandlers = new Dictionary<string, Action<NetworkMessage>>();
+            syncedData = new Dictionary<string, object>();
+            playerId = Guid.NewGuid().ToString();
+            
+            context.RegisterService("Network", this);
+        }
+
+        public override void OnInitialize(PluginContext context)
+        {
+            context.LogInfo("Network initialized");
+            
+            // Subscribe to events
+            context.Subscribe(OnNetworkEvent);
+            
+            // Register default message handlers
+            RegisterDefaultHandlers();
+        }
+
+        private void RegisterDefaultHandlers()
+        {
+            RegisterMessageHandler("PlayerJoined", OnPlayerJoined);
+            RegisterMessageHandler("PlayerLeft", OnPlayerLeft);
+            RegisterMessageHandler("Chat", OnChatMessage);
+            RegisterMessageHandler("Sync", OnSyncMessage);
+        }
+
+        private void OnNetworkEvent(PluginEvent evt)
+        {
+            switch (evt.EventType)
+            {
+                case "StartServer":
+                    var serverPort = evt.GetData<int?>("Port") ?? port;
+                    StartServer(serverPort);
+                    break;
+                    
+                case "Connect":
+                    var host = evt.GetData<string>("Host");
+                    var clientPort = evt.GetData<int?>("Port") ?? port;
+                    Connect(host, clientPort);
+                    break;
+                    
+                case "Disconnect":
+                    Disconnect();
+                    break;
+                    
+                case "SendMessage":
+                    var msgType = evt.GetData<string>("MessageType");
+                    var msgData = evt.GetData<string>("Data");
+                    SendMessage(msgType, msgData);
+                    break;
+            }
+        }
+
+        public override void OnUpdate(PluginContext context, float deltaTime)
+        {
+            // Process incoming messages on main thread
+            ProcessIncomingMessages();
+        }
+
+        // Server Methods
+        public void StartServer(int serverPort = 7777)
+        {
+            if (isRunning) return;
+            
+            port = serverPort;
+            isServer = true;
+            isRunning = true;
+            
+            serverThread = new Thread(ServerLoop);
+            serverThread.IsBackground = true;
+            serverThread.Start();
+            
+            pluginContext.LogInfo($"Server started on port {port}");
+            BroadcastEvent("ServerStarted", new { Port = port });
+        }
+
+        private void ServerLoop()
+        {
+            try
+            {
+                server = new TcpListener(IPAddress.Any, port);
+                server.Start();
+                
+                while (isRunning)
+                {
+                    if (server.Pending())
+                    {
+                        TcpClient newClient = server.AcceptTcpClient();
+                        Thread clientThread = new Thread(() => HandleClient(newClient));
+                        clientThread.IsBackground = true;
+                        clientThread.Start();
+                    }
+                    
+                    Thread.Sleep(10);
+                }
+            }
+            catch (Exception ex)
+            {
+                pluginContext.LogError($"Server error: {ex.Message}");
+            }
+            finally
+            {
+                server?.Stop();
+            }
+        }
+
+        private void HandleClient(TcpClient tcpClient)
+        {
+            string clientId = Guid.NewGuid().ToString();
+            NetworkStream stream = tcpClient.GetStream();
+            
+            var networkClient = new NetworkClient
+            {
+                Id = clientId,
+                TcpClient = tcpClient,
+                Stream = stream,
+                IsConnected = true
+            };
+            
+            lock (lockObject)
+            {
+                connectedClients[clientId] = networkClient;
+            }
+            
+            pluginContext.LogInfo($"Client connected: {clientId}");
+            
+            // Send welcome message
+            SendToClient(networkClient, new NetworkMessage
+            {
+                Type = "Welcome",
+                SenderId = playerId,
+                Data = clientId
+            });
+            
+            try
+            {
+                byte[] buffer = new byte[4096];
+                while (isRunning && networkClient.IsConnected)
+                {
+                    if (stream.DataAvailable)
+                    {
+                        int bytesRead = stream.Read(buffer, 0, buffer.Length);
+                        if (bytesRead > 0)
+                        {
+                            string data = Encoding.UTF8.GetString(buffer, 0, bytesRead);
+                            ProcessReceivedData(data, networkClient);
+                        }
+                    }
+                    
+                    Thread.Sleep(10);
+                }
+            }
+            catch (Exception ex)
+            {
+                pluginContext.LogError($"Client handler error: {ex.Message}");
+            }
+            finally
+            {
+                lock (lockObject)
+                {
+                    connectedClients.Remove(clientId);
+                }
+                
+                networkClient.IsConnected = false;
+                tcpClient.Close();
+                
+                QueueMessage(new NetworkMessage
+                {
+                    Type = "PlayerLeft",
+                    SenderId = clientId,
+                    Data = networkClient.PlayerName ?? clientId
+                });
+            }
+        }
+
+        // Client Methods
+        public void Connect(string host, int clientPort = 7777)
+        {
+            if (isConnected) return;
+            
+            port = clientPort;
+            isServer = false;
+            isRunning = true;
+            
+            clientThread = new Thread(() => ClientLoop(host));
+            clientThread.IsBackground = true;
+            clientThread.Start();
+        }
+
+        private void ClientLoop(string host)
+        {
+            try
+            {
+                client = new TcpClient();
+                client.Connect(host, port);
+                currentStream = client.GetStream();
+                isConnected = true;
+                
+                pluginContext.LogInfo($"Connected to server: {host}:{port}");
+                BroadcastEvent("Connected", new { Host = host, Port = port });
+                
+                byte[] buffer = new byte[4096];
+                while (isRunning && isConnected)
+                {
+                    // Send outgoing messages
+                    SendQueuedMessages();
+                    
+                    // Receive incoming messages
+                    if (currentStream.DataAvailable)
+                    {
+                        int bytesRead = currentStream.Read(buffer, 0, buffer.Length);
+                        if (bytesRead > 0)
+                        {
+                            string data = Encoding.UTF8.GetString(buffer, 0, bytesRead);
+                            ProcessReceivedData(data, null);
+                        }
+                    }
+                    
+                    Thread.Sleep(10);
+                }
+            }
+            catch (Exception ex)
+            {
+                pluginContext.LogError($"Client error: {ex.Message}");
+                BroadcastEvent("ConnectionFailed", new { Error = ex.Message });
+            }
+            finally
+            {
+                isConnected = false;
+                client?.Close();
+                BroadcastEvent("Disconnected", null);
+            }
+        }
+
+        public void Disconnect()
+        {
+            isRunning = false;
+            isConnected = false;
+            
+            if (isServer)
+            {
+                foreach (var client in connectedClients.Values)
+                {
+                    client.TcpClient?.Close();
+                }
+                connectedClients.Clear();
+                server?.Stop();
+            }
+            else
+            {
+                client?.Close();
+            }
+            
+            pluginContext.LogInfo("Disconnected");
+        }
+
+        // Message Handling
+        private void ProcessReceivedData(string data, NetworkClient sender)
+        {
+            try
+            {
+                var messages = data.Split('\n');
+                foreach (var msgData in messages)
+                {
+                    if (string.IsNullOrWhiteSpace(msgData)) continue;
+                    
+                    var message = DeserializeMessage(msgData);
+                    if (message != null)
+                    {
+                        if (sender != null)
+                        {
+                            message.SenderId = sender.Id;
+                        }
+                        
+                        QueueMessage(message);
+                        
+                        // If server, relay to other clients
+                        if (isServer && message.Type != "Welcome")
+                        {
+                            RelayMessage(message, sender?.Id);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                pluginContext.LogError($"Error processing data: {ex.Message}");
+            }
+        }
+
+        private void ProcessIncomingMessages()
+        {
+            lock (lockObject)
+            {
+                while (incomingMessages.Count > 0)
+                {
+                    var message = incomingMessages.Dequeue();
+                    HandleMessage(message);
+                }
+            }
+        }
+
+        private void HandleMessage(NetworkMessage message)
+        {
+            // Call registered handler
+            if (messageHandlers.TryGetValue(message.Type, out var handler))
+            {
+                handler(message);
+            }
+            
+            // Broadcast as event
+            BroadcastEvent("NetworkMessage", new 
+            { 
+                Type = message.Type,
+                SenderId = message.SenderId,
+                Data = message.Data,
+                Timestamp = message.Timestamp
+            });
+        }
+
+        private void QueueMessage(NetworkMessage message)
+        {
+            lock (lockObject)
+            {
+                incomingMessages.Enqueue(message);
+            }
+        }
+
+        // Sending Messages
+        public void SendMessage(string type, string data)
+        {
+            var message = new NetworkMessage
+            {
+                Type = type,
+                SenderId = playerId,
+                Data = data,
+                Timestamp = DateTime.UtcNow
+            };
+            
+            if (isServer)
+            {
+                // Server broadcasts to all clients
+                BroadcastToClients(message);
+            }
+            else if (isConnected)
+            {
+                // Client sends to server
+                lock (lockObject)
+                {
+                    outgoingMessages.Enqueue(message);
+                }
+            }
+        }
+
+        public void SendMessageToPlayer(string playerId, string type, string data)
+        {
+            if (!isServer) return;
+            
+            var message = new NetworkMessage
+            {
+                Type = type,
+                SenderId = this.playerId,
+                Data = data,
+                Timestamp = DateTime.UtcNow
+            };
+            
+            lock (lockObject)
+            {
+                if (connectedClients.TryGetValue(playerId, out var client))
+                {
+                    SendToClient(client, message);
+                }
+            }
+        }
+
+        private void SendQueuedMessages()
+        {
+            lock (lockObject)
+            {
+                while (outgoingMessages.Count > 0)
+                {
+                    var message = outgoingMessages.Dequeue();
+                    SendToServer(message);
+                }
+            }
+        }
+
+        private void SendToServer(NetworkMessage message)
+        {
+            try
+            {
+                string serialized = SerializeMessage(message);
+                byte[] data = Encoding.UTF8.GetBytes(serialized + "\n");
+                currentStream.Write(data, 0, data.Length);
+                currentStream.Flush();
+            }
+            catch (Exception ex)
+            {
+                pluginContext.LogError($"Error sending to server: {ex.Message}");
+            }
+        }
+
+        private void SendToClient(NetworkClient client, NetworkMessage message)
+        {
+            try
+            {
+                string serialized = SerializeMessage(message);
+                byte[] data = Encoding.UTF8.GetBytes(serialized + "\n");
+                client.Stream.Write(data, 0, data.Length);
+                client.Stream.Flush();
+            }
+            catch (Exception ex)
+            {
+                pluginContext.LogError($"Error sending to client: {ex.Message}");
+            }
+        }
+
+        private void BroadcastToClients(NetworkMessage message)
+        {
+            lock (lockObject)
+            {
+                foreach (var client in connectedClients.Values)
+                {
+                    SendToClient(client, message);
+                }
+            }
+        }
+
+        private void RelayMessage(NetworkMessage message, string excludeClientId)
+        {
+            lock (lockObject)
+            {
+                foreach (var client in connectedClients.Values)
+                {
+                    if (client.Id != excludeClientId)
+                    {
+                        SendToClient(client, message);
+                    }
+                }
+            }
+        }
+
+        // Message Handlers
+        public void RegisterMessageHandler(string messageType, Action<NetworkMessage> handler)
+        {
+            messageHandlers[messageType] = handler;
+        }
+
+        private void OnPlayerJoined(NetworkMessage message)
+        {
+            pluginContext.LogInfo($"Player joined: {message.Data}");
+        }
+
+        private void OnPlayerLeft(NetworkMessage message)
+        {
+            pluginContext.LogInfo($"Player left: {message.Data}");
+        }
+
+        private void OnChatMessage(NetworkMessage message)
+        {
+            pluginContext.LogInfo($"Chat: {message.Data}");
+        }
+
+        private void OnSyncMessage(NetworkMessage message)
+        {
+            // Update synced data
+            var parts = message.Data.Split('|');
+            if (parts.Length == 2)
+            {
+                syncedData[parts[0]] = parts[1];
+            }
+        }
+
+        // Serialization
+        private string SerializeMessage(NetworkMessage message)
+        {
+            return $"{message.Type}|{message.SenderId}|{message.Data}|{message.Timestamp:O}";
+        }
+
+        private NetworkMessage DeserializeMessage(string data)
+        {
+            var parts = data.Split('|');
+            if (parts.Length >= 4)
+            {
+                return new NetworkMessage
+                {
+                    Type = parts[0],
+                    SenderId = parts[1],
+                    Data = parts[2],
+                    Timestamp = DateTime.Parse(parts[3])
+                };
+            }
+            return null;
+        }
+
+        // Data Synchronization
+        public void SyncData(string key, object value)
+        {
+            syncedData[key] = value;
+            SendMessage("Sync", $"{key}|{value}");
+        }
+
+        public T GetSyncedData<T>(string key)
+        {
+            if (syncedData.TryGetValue(key, out var value))
+            {
+                if (value is T typed)
+                    return typed;
+                return (T)Convert.ChangeType(value, typeof(T));
+            }
+            return default;
+        }
+
+        // Player Management
+        public void SetPlayerName(string name)
+        {
+            playerName = name;
+            SendMessage("PlayerJoined", name);
+        }
+
+        public List<string> GetConnectedPlayers()
+        {
+            var players = new List<string>();
+            lock (lockObject)
+            {
+                foreach (var client in connectedClients.Values)
+                {
+                    players.Add(client.PlayerName ?? client.Id);
+                }
+            }
+            return players;
+        }
+
+        // Chat
+        public void SendChat(string message)
+        {
+            SendMessage("Chat", $"{playerName}: {message}");
+        }
+
+        // Properties
+        public bool IsServer => isServer;
+        public bool IsClient => !isServer && isConnected;
+        public bool IsConnected => isConnected || (isServer && isRunning);
+        public string PlayerId => playerId;
+        public string PlayerName => playerName;
+        public int Port => port;
+        public int ConnectedClientCount => connectedClients.Count;
+
+        // Events
+        private void BroadcastEvent(string eventType, object data)
+        {
+            var evt = new PluginEvent(eventType, Metadata.Id);
+            if (data != null)
+            {
+                foreach (var prop in data.GetType().GetProperties())
+                {
+                    evt.SetData(prop.Name, prop.GetValue(data));
+                }
+            }
+            pluginContext.BroadcastEvent(evt);
+        }
+
+        public override void OnUnload(PluginContext context)
+        {
+            Disconnect();
+            
+            serverThread?.Join(1000);
+            clientThread?.Join(1000);
+            
+            connectedClients.Clear();
+            incomingMessages.Clear();
+            outgoingMessages.Clear();
+            messageHandlers.Clear();
+            syncedData.Clear();
+            
+            context.UnregisterService("Network");
+            context.LogInfo("Network plugin unloaded");
+        }
+    }
+
+    public class NetworkClient
+    {
+        public string Id { get; set; }
+        public TcpClient TcpClient { get; set; }
+        public NetworkStream Stream { get; set; }
+        public bool IsConnected { get; set; }
+        public string PlayerName { get; set; }
+        public DateTime ConnectedAt { get; set; } = DateTime.UtcNow;
+    }
+
+    public class NetworkMessage
+    {
+        public string Type { get; set; }
+        public string SenderId { get; set; }
+        public string Data { get; set; }
+        public DateTime Timestamp { get; set; }
+    }
+}

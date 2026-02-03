@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Mono3DGameEngine")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+06622a83e674d6735c162865831b5129a534b39b")]
 [assembly: System.Reflection.AssemblyProductAttribute("Mono3DGameEngine")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Mono3DGameEngine")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
