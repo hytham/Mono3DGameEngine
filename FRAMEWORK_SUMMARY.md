@@ -5,6 +5,21 @@
 ### 📁 Project Structure
 
 ```
+Mono3DGameEngine.sln
+├── Mono3DGameEngine/                # Runtime library
+│   ├── Core/                        # Time, input, and screen systems
+│   ├── Scene/                       # Scene and entity management
+│   ├── Graphics/                    # Rendering, cameras, and lighting
+│   ├── Physics/                     # Physics and collision
+│   ├── Resources/                   # Asset management
+│   └── Game/                        # Runtime game-loop base class
+├── Mono3DGameEngine.SDK/            # Application-facing runtime dependency
+└── Mono3DGameEngine.Player/         # Executable host and sample game
+```
+
+Runtime source files remain organized under the Runtime project:
+
+```
 Mono3DGameEngine/
 ├── Core/                           # Core Engine Systems
 │   ├── Time.cs                     # Delta time, FPS, time scaling
@@ -40,9 +55,7 @@ Mono3DGameEngine/
 ├── Game/                           # Base Game Class
 │   └── GameBase.cs                 # Main game base class
 │
-├── Game1.cs                        # Example game implementation
-├── Program.cs                      # Entry point
-└── Mono3DGameEngine.csproj         # Project file
+└── Mono3DGameEngine.Runtime.csproj # Runtime library project
 ```
 
 ---
@@ -187,7 +200,7 @@ The framework includes a fully functional example game demonstrating:
 - ✅ Lighting
 - ✅ GameObject and component usage
 
-**Run it with**: `dotnet run`
+**Run it with**: `dotnet run --project Mono3DGameEngine.Player/Mono3DGameEngine.Player.csproj`
 
 ---
 

@@ -1,5 +1,25 @@
 # Mono3DGameEngine Architecture
 
+## Project Boundaries
+
+The dependency flow after Player integration is:
+
+```text
+Mono3DGameEngine.Player -> Mono3DGameEngine.SDK -> Mono3DGameEngine.Runtime
+                 └─────> Mono3DGameEngine.GamePackage (next integration)
+```
+
+- **Runtime** is the core library. It contains the engine systems and keeps the
+  existing `Mono3DGameEngine.*` namespaces.
+- **SDK** is the application dependency: consumers reference it to receive the
+  runtime API without depending on the Player executable.
+- **Player** owns the process entry point, platform host, and current sample.
+  The future game-package dependency is intentionally not wired until its
+  packaging and loading contract are defined.
+- **GamePackage** reads and writes game archives independently of Runtime.
+  It is not referenced by Player yet; the v1 contract is documented in
+  [GAME_PACKAGE_FORMAT.md](GAME_PACKAGE_FORMAT.md).
+
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                        MONO3DGAMEENGINE                         │

@@ -18,6 +18,7 @@ namespace Mono3DGameEngine.Plugins.Common
         private string projectPath;
         private WebBuildConfiguration config;
         private List<string> buildLog;
+        private PluginContext pluginContext;
 
         protected override PluginMetadata CreateMetadata()
         {
@@ -29,7 +30,6 @@ namespace Mono3DGameEngine.Plugins.Common
                 Author = "Engine Developer",
                 Description = "Build games for web using Three.js and WebAssembly (Blazor)",
                 MinEngineVersion = new Version(1, 0, 0),
-                Priority = 100,
                 Tags = { "Build", "Web", "WebAssembly", "Three.js", "Blazor" }
             };
         }
@@ -38,6 +38,7 @@ namespace Mono3DGameEngine.Plugins.Common
         {
             context.LogInfo("Web Build plugin loading...");
             
+            pluginContext = context;
             buildLog = new List<string>();
             config = new WebBuildConfiguration();
             
@@ -651,7 +652,7 @@ await builder.Build().RunAsync();";
             File.WriteAllText(Path.Combine(blazorPath, "App.razor"), appCode);
             
             // Generate MainLayout.razor
-            Directory.CreateDirectory(Path.Combine(blazorPath, ""Shared""));
+            Directory.CreateDirectory(Path.Combine(blazorPath, "Shared"));
             var layoutCode = @"@inherits LayoutComponentBase
 
 <div class=""page"">

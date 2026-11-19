@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <PackageId>Mono3DGameEngine.SDK</PackageId>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Description>Application-facing SDK that exposes the Mono3DGameEngine runtime.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="README.md" Pack="true" PackagePath="\" />
+    <ProjectReference Include="../Mono3DGameEngine/Mono3DGameEngine.Runtime.csproj" />
+  </ItemGroup>
+</Project>

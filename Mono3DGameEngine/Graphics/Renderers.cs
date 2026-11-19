@@ -84,7 +84,24 @@ public class PrimitiveRenderer : Scene.Component
         Plane
     }
     
-    public PrimitiveType Type { get; set; } = PrimitiveType.Cube;
+    private PrimitiveType _type = PrimitiveType.Cube;
+
+    public PrimitiveType Type
+    {
+        get => _type;
+        set
+        {
+            if (_type == value)
+                return;
+
+            _type = value;
+            if (_graphicsDevice != null)
+            {
+                _primitive?.Dispose();
+                CreatePrimitive();
+            }
+        }
+    }
     public Material Material { get; set; }
     public Color Color { get; set; } = Color.White;
     public bool Wireframe { get; set; } = false;

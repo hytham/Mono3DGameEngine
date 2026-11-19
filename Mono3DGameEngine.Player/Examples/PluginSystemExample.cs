@@ -1,6 +1,6 @@
 using Microsoft.Xna.Framework;
 using Mono3DGameEngine.Plugins;
-using Mono3DGameEngine.Plugins.Examples;
+using Mono3DGameEngine.Plugins.Common;
 using System;
 
 namespace Mono3DGameEngine.Examples
@@ -8,7 +8,7 @@ namespace Mono3DGameEngine.Examples
     /// <summary>
     /// Example showing how to integrate the plugin system into your game.
     /// </summary>
-    public class PluginSystemExample : Game
+    public class PluginSystemExample : Microsoft.Xna.Framework.Game
     {
         private GraphicsDeviceManager graphics;
         private PluginManager pluginManager;
@@ -47,17 +47,17 @@ namespace Mono3DGameEngine.Examples
             Console.WriteLine("=== Loading Plugins Manually ===");
 
             // Load built-in example plugins
-            pluginManager.LoadPlugin(typeof(FPSCounterPlugin));
-            pluginManager.LoadPlugin(typeof(DebugDrawPlugin));
-            pluginManager.LoadPlugin(typeof(ScreenshotPlugin));
+            pluginManager.LoadPlugin(new FPSCounterPlugin());
+            pluginManager.LoadPlugin(new DebugDrawPlugin());
+            pluginManager.LoadPlugin(new ScreenshotPlugin());
             
             // Performance Monitor depends on FPS Counter - will be initialized in correct order
-            pluginManager.LoadPlugin(typeof(PerformanceMonitorPlugin));
+            pluginManager.LoadPlugin(new PerformanceMonitorPlugin());
             
-            pluginManager.LoadPlugin(typeof(HotReloadPlugin));
-            pluginManager.LoadPlugin(typeof(ConsoleCommandsPlugin));
+            pluginManager.LoadPlugin(new HotReloadPlugin());
+            pluginManager.LoadPlugin(new ConsoleCommandsPlugin());
 
-            Console.WriteLine($"Loaded {pluginManager.PluginCount} plugins");
+            Console.WriteLine($"Loaded {pluginManager.Plugins.Count} plugins");
         }
 
         private void LoadPluginsFromDirectory()
@@ -66,15 +66,10 @@ namespace Mono3DGameEngine.Examples
 
             // Scan a directory for plugin assemblies
             string pluginDirectory = "Plugins";
-            string searchPattern = "*.dll";
-            
-            int loadedCount = pluginManager.DiscoverAndLoadPlugins(
-                pluginDirectory, 
-                searchPattern, 
-                System.IO.SearchOption.AllDirectories
-            );
+            pluginManager.AddPluginDirectory(pluginDirectory);
+            pluginManager.DiscoverAndLoadPlugins();
 
-            Console.WriteLine($"Discovered and loaded {loadedCount} plugins");
+            Console.WriteLine($"Discovered and loaded {pluginManager.Plugins.Count} plugins");
         }
 
         private void UsePluginServices()
@@ -86,12 +81,12 @@ namespace Mono3DGameEngine.Examples
             if (fpsCounter != null)
             {
                 Console.WriteLine($"FPS Counter plugin: {fpsCounter.Metadata.Name} v{fpsCounter.Metadata.Version}");
-                Console.WriteLine($"State: {fpsCounter.State}");
+                Console.WriteLine($"State: {pluginManager.Plugins["fps-counter"].State}");
             }
 
             // Get Debug Draw service
             var debugDraw = pluginManager.GetPlugin("debug-draw");
-            if (debugDraw != null && debugDraw.Instance is DebugDrawPlugin drawPlugin)
+            if (debugDraw is DebugDrawPlugin drawPlugin)
             {
                 // Use the debug draw functionality
                 drawPlugin.DrawLine(Vector3.Zero, Vector3.Up, Color.Red);
@@ -100,7 +95,7 @@ namespace Mono3DGameEngine.Examples
 
             // Get Screenshot service
             var screenshot = pluginManager.GetPlugin("screenshot");
-            if (screenshot != null && screenshot.Instance is ScreenshotPlugin screenshotPlugin)
+            if (screenshot is ScreenshotPlugin screenshotPlugin)
             {
                 // Capture a screenshot
                 screenshotPlugin.CaptureScreenshot("example_screenshot.png");
@@ -108,7 +103,7 @@ namespace Mono3DGameEngine.Examples
 
             // Get Console Commands service
             var console = pluginManager.GetPlugin("console-commands");
-            if (console != null && console.Instance is ConsoleCommandsPlugin consolePlugin)
+            if (console is ConsoleCommandsPlugin consolePlugin)
             {
                 // Execute a command
                 consolePlugin.ExecuteCommand("help");
@@ -139,7 +134,7 @@ namespace Mono3DGameEngine.Examples
 
             // Example: Check current FPS from shared data
             var fpsPlugin = pluginManager.GetPlugin("fps-counter");
-            if (fpsPlugin != null && fpsPlugin.Instance is FPSCounterPlugin fpsCounter)
+            if (fpsPlugin is FPSCounterPlugin fpsCounter)
             {
                 float currentFPS = fpsCounter.GetCurrentFPS();
                 // Use FPS value (e.g., display on screen)
@@ -170,31 +165,31 @@ namespace Mono3DGameEngine.Examples
         // Example: Enable/Disable plugins at runtime
         public void TogglePlugin(string pluginId)
         {
-            var plugin = pluginManager.GetPlugin(pluginId);
-            if (plugin == null)
+            if (!pluginManager.Plugins.TryGetValue(pluginId, out var plugin))
             {
                 Console.WriteLine($"Plugin '{pluginId}' not found");
                 return;
             }
 
-            if (plugin.State == PluginState.Running)
+            if (plugin.IsEnabled)
             {
                 pluginManager.DisablePlugin(pluginId);
-                Console.WriteLine($"Disabled plugin: {plugin.Metadata.Name}");
+                Console.WriteLine($"Disabled plugin: {plugin.Instance.Metadata.Name}");
             }
-            else if (plugin.State == PluginState.Disabled)
+            else
             {
                 pluginManager.EnablePlugin(pluginId);
-                Console.WriteLine($"Enabled plugin: {plugin.Metadata.Name}");
+                Console.WriteLine($"Enabled plugin: {plugin.Instance.Metadata.Name}");
             }
         }
 
         // Example: Reload a plugin (hot reload)
         public void ReloadPlugin(string pluginId)
         {
-            if (pluginManager.ReloadPlugin(pluginId))
+            if (pluginManager.IsPluginLoaded(pluginId))
             {
-                Console.WriteLine($"Reloaded plugin: {pluginId}");
+                pluginManager.ReloadPlugin(pluginId);
+                Console.WriteLine($"Reload requested for plugin: {pluginId}");
             }
             else
             {
@@ -206,25 +201,25 @@ namespace Mono3DGameEngine.Examples
         public void PrintPluginStatistics()
         {
             Console.WriteLine("\n=== Plugin Statistics ===");
-            Console.WriteLine($"Total Plugins: {pluginManager.PluginCount}");
+            Console.WriteLine($"Total Plugins: {pluginManager.Plugins.Count}");
 
-            var allPlugins = pluginManager.GetAllPlugins();
-            foreach (var plugin in allPlugins)
+            foreach (var plugin in pluginManager.Plugins.Values)
             {
-                Console.WriteLine($"\n{plugin.Metadata.Name} ({plugin.Metadata.Id})");
-                Console.WriteLine($"  Version: {plugin.Metadata.Version}");
-                Console.WriteLine($"  Author: {plugin.Metadata.Author}");
+                var metadata = plugin.Instance.Metadata;
+                Console.WriteLine($"\n{metadata.Name} ({metadata.Id})");
+                Console.WriteLine($"  Version: {metadata.Version}");
+                Console.WriteLine($"  Author: {metadata.Author}");
                 Console.WriteLine($"  State: {plugin.State}");
-                Console.WriteLine($"  Priority: {plugin.Metadata.Priority}");
+                Console.WriteLine($"  Priority: {plugin.Priority}");
                 
-                if (plugin.Metadata.Dependencies.Count > 0)
+                if (metadata.Dependencies.Count > 0)
                 {
-                    Console.WriteLine($"  Dependencies: {string.Join(", ", plugin.Metadata.Dependencies)}");
+                    Console.WriteLine($"  Dependencies: {string.Join(", ", metadata.Dependencies)}");
                 }
                 
-                if (plugin.Metadata.Tags.Count > 0)
+                if (metadata.Tags.Count > 0)
                 {
-                    Console.WriteLine($"  Tags: {string.Join(", ", plugin.Metadata.Tags)}");
+                    Console.WriteLine($"  Tags: {string.Join(", ", metadata.Tags)}");
                 }
             }
         }

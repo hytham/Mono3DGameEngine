@@ -262,26 +262,42 @@ rigidbody.AddForce(new Vector3(0, 5, 0));
 ## Building and Running
 
 ```bash
-# Restore dependencies
-dotnet restore
+# Restore and build the complete project graph
+dotnet restore Mono3DGameEngine.sln
+dotnet build Mono3DGameEngine.sln
 
-# Build the project
-dotnet build
+# Run the sample game
+dotnet run --project Mono3DGameEngine.Player/Mono3DGameEngine.Player.csproj
 
-# Run the game
-dotnet run
+# Pack a game project directory and launch the resulting package
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- pack ./Samples/MinimalGame ./MinimalGame.m3dgame
+dotnet run --project Mono3DGameEngine.Player -- ./MinimalGame.m3dgame
 ```
+
+Applications should reference `Mono3DGameEngine.SDK`; its dependency exposes the
+runtime API. For a local checkout, add a project reference:
+
+```bash
+dotnet add <your-game-project.csproj> reference Mono3DGameEngine.SDK/Mono3DGameEngine.SDK.csproj
+```
+
+The Player runs the sample game when no package path is supplied. Pass a
+`.m3dgame` file to launch a packaged game. The initial Desktop Player supports
+the data-only scene format documented in
+[GAME_PACKAGE_FORMAT.md](GAME_PACKAGE_FORMAT.md); Lua scripts can be packaged
+but are not yet executable.
 
 ## Project Structure
 
 ```
-Mono3DGameEngine/
-├── Core/               # Core engine systems (Time, Input, Screen)
-├── Scene/              # Scene management and GameObject system
-├── Graphics/           # Rendering, cameras, lighting
-├── Physics/            # Physics and collision detection
-├── Resources/          # Resource management
-└── Game/               # Base game class
+Mono3DGameEngine.sln
+├── Mono3DGameEngine/          # Runtime library and engine systems
+├── Mono3DGameEngine.SDK/      # Application-facing runtime SDK
+├── Mono3DGameEngine.GamePackage/ # Platform-neutral package reader/writer
+├── Mono3DGameEngine.GamePackage.Tests/ # Package validation tests
+├── Mono3DGameEngine.GamePackage.Cli/ # Game package pack command
+├── Mono3DGameEngine.Player/   # Executable host and sample game
+└── Samples/MinimalGame/       # Example package project directory
 ```
 
 ## Future Enhancements
@@ -318,6 +334,9 @@ Mono3DGameEngine/
 - **[Material System Guide](MATERIAL_SYSTEM_GUIDE.md)** - Materials and shaders
 - **[SimpleSL Tutorial](SIMPLESL_TUTORIAL.md)** - Shading language guide
 - **[Material Examples](MATERIAL_EXAMPLES.md)** - Material recipes
+
+### 📦 Game Packaging
+- **[Game Package Format (Draft v1)](GAME_PACKAGE_FORMAT.md)** - Portable package structure and validation rules
 
 ## License
 

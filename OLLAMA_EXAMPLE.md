@@ -296,7 +296,7 @@ ollama pull mistral
 ### Step 3: Run Your Game
 
 ```bash
-dotnet run
+dotnet run --project Mono3DGameEngine.Player/Mono3DGameEngine.Player.csproj
 ```
 
 ---

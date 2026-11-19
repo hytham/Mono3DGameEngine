@@ -30,7 +30,6 @@ namespace Mono3DGameEngine.Plugins.Common
                 Author = "Engine Developer",
                 Description = "Build games for Desktop, Mac, Mobile, and Embedded platforms",
                 MinEngineVersion = new Version(1, 0, 0),
-                Priority = 100,
                 Tags = { "Build", "Cross-Platform", "Desktop", "Mobile", "Mac", "Embedded" }
             };
         }

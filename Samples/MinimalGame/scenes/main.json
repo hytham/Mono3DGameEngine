@@ -1,0 +1,28 @@
+{
+  "name": "main",
+  "objects": [
+    {
+      "name": "MainCamera",
+      "transform": {
+        "position": [0, 3, 10]
+      },
+      "components": [
+        { "type": "camera" },
+        { "type": "firstPersonCamera" }
+      ]
+    },
+    {
+      "name": "Cube",
+      "transform": {
+        "position": [0, 1, 0]
+      },
+      "components": [
+        {
+          "type": "primitiveRenderer",
+          "primitive": "cube",
+          "color": "#FF0000"
+        }
+      ]
+    }
+  ]
+}

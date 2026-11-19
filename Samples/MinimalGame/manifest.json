@@ -1,0 +1,16 @@
+{
+  "formatVersion": 1,
+  "game": {
+    "id": "com.example.minimal",
+    "title": "Minimal Package Game",
+    "version": "1.0.0"
+  },
+  "runtimeApi": {
+    "minimum": "1.0.0",
+    "maximumExclusive": null
+  },
+  "entryScene": "scenes/main.json",
+  "requiredCapabilities": [
+    "scene-json-v1"
+  ]
+}

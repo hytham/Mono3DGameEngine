@@ -138,13 +138,13 @@ public class MainScene : Scene
 
 ```bash
 # Build
-dotnet build
+dotnet build Mono3DGameEngine.sln
 
 # Run
-dotnet run
+dotnet run --project Mono3DGameEngine.Player/Mono3DGameEngine.Player.csproj
 
 # Clean
-dotnet clean
+dotnet clean Mono3DGameEngine.sln
 ```
 
 ## 📖 Learning Path
@@ -152,7 +152,7 @@ dotnet clean
 1. **Beginner** 
    - Read [QUICKSTART.md](QUICKSTART.md)
    - Run the example game
-   - Modify Game1.cs
+   - Modify `Mono3DGameEngine.Player/Game1.cs`
 
 2. **Intermediate**
    - Study [API_REFERENCE.md](API_REFERENCE.md)
@@ -181,7 +181,7 @@ dotnet clean
 
 ## 💡 Tips
 
-- **New to 3D?** Start with the example in Game1.cs
+- **New to 3D?** Start with the sample game in the Player project
 - **Need help?** Check API_REFERENCE.md
 - **Want to extend?** Read ARCHITECTURE.md
 - **Looking for examples?** See QUICKSTART.md
@@ -210,7 +210,7 @@ dotnet clean
 ## 🚀 Next Steps
 
 1. Read [QUICKSTART.md](QUICKSTART.md)
-2. Run the example: `dotnet run`
+2. Run the example: `dotnet run --project Mono3DGameEngine.Player/Mono3DGameEngine.Player.csproj`
 3. Modify and experiment
 4. Build your game!
 

@@ -9,10 +9,16 @@
 
 ### Building the Project
 ```bash
-cd Mono3DGameEngine
-dotnet restore
-dotnet build
-dotnet run
+dotnet restore Mono3DGameEngine.sln
+dotnet build Mono3DGameEngine.sln
+dotnet run --project Mono3DGameEngine.Player/Mono3DGameEngine.Player.csproj
+```
+
+When creating an application, reference the SDK project (or its future NuGet
+package) rather than the runtime project directly:
+
+```bash
+dotnet add <your-game-project.csproj> reference Mono3DGameEngine.SDK/Mono3DGameEngine.SDK.csproj
 ```
 
 ---
@@ -70,7 +76,7 @@ public class MainScene : Scene
 }
 ```
 
-### Step 3: Update Program.cs
+### Step 3: Update the Player entry point
 
 ```csharp
 using var game = new MyGame();
@@ -80,7 +86,7 @@ game.Run();
 ### Step 4: Run!
 
 ```bash
-dotnet run
+dotnet run --project Mono3DGameEngine.Player/Mono3DGameEngine.Player.csproj
 ```
 
 **Controls:**

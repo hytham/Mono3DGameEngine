@@ -88,7 +88,7 @@ namespace Mono3DGameEngine.Animation
                 if (bone != null)
                 {
                     bone.LocalTransform = kvp.Value;
-                    Matrix.Invert(ref kvp.Value, out bone.InverseBindPose);
+                    bone.InverseBindPose = Matrix.Invert(kvp.Value);
                 }
             }
         }

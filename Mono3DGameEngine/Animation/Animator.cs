@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Mono3DGameEngine.Core;
+using Mono3DGameEngine.Scene;
 using System;
 using System.Collections.Generic;
 
@@ -180,15 +181,13 @@ namespace Mono3DGameEngine.Animation
             var bone = Skeleton.GetBone(boneName);
             if (bone != null)
             {
-                obj.Transform.Parent = GameObject.Transform;
+                obj.Transform.SetParent(GameObject.Transform);
                 // The object will be updated in LateUpdate to follow the bone
             }
         }
 
-        public override void Start()
+        public void Start()
         {
-            base.Start();
-            
             if (UseStateMachine && StateMachine != null)
             {
                 StateMachine.Start();
@@ -247,10 +246,8 @@ namespace Mono3DGameEngine.Animation
             }
         }
 
-        public override void LateUpdate(GameTime gameTime)
+        public void LateUpdate(GameTime gameTime)
         {
-            base.LateUpdate(gameTime);
-
             // Update any objects attached to bones
             // This would need to be implemented with a bone attachment system
         }

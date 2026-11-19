@@ -22,7 +22,7 @@ namespace Mono3DGameEngine.Plugins
         /// <summary>
         /// Game instance.
         /// </summary>
-        public Game Game { get; set; }
+        public Microsoft.Xna.Framework.Game Game { get; set; }
 
         /// <summary>
         /// Content manager for loading assets.
