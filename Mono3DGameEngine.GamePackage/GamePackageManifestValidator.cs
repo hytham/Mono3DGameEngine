@@ -79,7 +79,7 @@ public static class GamePackageManifestValidator
              CompareSemanticVersions(current, maximum) < 0);
     }
 
-    internal static void ValidateMetadata(GamePackageManifest manifest)
+    public static void ValidateMetadata(GamePackageManifest manifest)
     {
         ArgumentNullException.ThrowIfNull(manifest);
 

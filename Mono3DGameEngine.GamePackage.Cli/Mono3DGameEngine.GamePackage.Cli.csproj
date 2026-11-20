@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Mono3DGameEngine.GamePackage/Mono3DGameEngine.GamePackage.csproj" />
+    <ProjectReference Include="../Mono3DGameEngine.GameStudio.Core/Mono3DGameEngine.GameStudio.Core.csproj" />
   </ItemGroup>
 </Project>

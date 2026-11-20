@@ -47,6 +47,7 @@ internal sealed class PackagePlayerGame : GameBase
     private readonly GamePackageReader _package;
     private readonly string _contentRootDirectory;
     private LoadedPackageScene _loadedScene;
+    private bool _sceneContentLoadPending;
 
     public PackagePlayerGame(GamePackageReader package, string contentRootDirectory)
     {
@@ -65,12 +66,23 @@ internal sealed class PackagePlayerGame : GameBase
         SceneManager.RegisterScene(_loadedScene.Name, _loadedScene.Scene);
         SceneManager.LoadScene(_loadedScene.Name);
         _loadedScene.Scene.Initialize();
+        if (_sceneContentLoadPending)
+        {
+            _sceneContentLoadPending = false;
+            _loadedScene.Scene.LoadContent();
+        }
     }
 
     protected override void LoadContent()
     {
         base.LoadContent();
-        _loadedScene!.Scene.LoadContent();
+        if (_loadedScene is null)
+        {
+            _sceneContentLoadPending = true;
+            return;
+        }
+
+        _loadedScene.Scene.LoadContent();
     }
 
     protected override void UnloadContent()

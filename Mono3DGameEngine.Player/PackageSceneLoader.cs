@@ -26,20 +26,14 @@ internal static class PackageSceneLoader
             throw new GamePackageException($"The entry scene exceeds the {MaxSceneBytes}-byte limit.");
 
         using Stream stream = package.OpenRead(file.Path);
-        JsonDocument document;
-        try
-        {
-            document = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 32 });
-        }
-        catch (JsonException exception)
-        {
-            throw new GamePackageException("The entry scene does not contain valid JSON.", exception);
-        }
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        byte[] sceneBytes = buffer.ToArray();
+        using (var validationStream = new MemoryStream(sceneBytes, writable: false))
+            GamePackageSceneValidator.Validate(validationStream, file.Path);
 
-        using (document)
-        {
-            return LoadDocument(document);
-        }
+        using JsonDocument document = JsonDocument.Parse(sceneBytes, new JsonDocumentOptions { MaxDepth = 32 });
+        return LoadDocument(document);
     }
 
     private static LoadedPackageScene LoadDocument(JsonDocument document)

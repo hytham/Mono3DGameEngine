@@ -1,318 +1,242 @@
 using System.Text.Json;
 using Mono3DGameEngine.GamePackage;
+using Mono3DGameEngine.GameStudio;
 
-if (args.Length != 3 || !string.Equals(args[0], "pack", StringComparison.Ordinal))
+bool jsonOutput = args.Contains("--json", StringComparer.Ordinal);
+string[] commandArgs = args.Where(argument => argument != "--json").ToArray();
+if (commandArgs.Length == 0 || commandArgs[0] is "--help" or "-h" or "help")
 {
     PrintUsage();
-    return 2;
+    return 0;
 }
 
 try
 {
-    Pack(args[1], args[2]);
-    return 0;
+    return commandArgs[0] switch
+    {
+        "new" => RunNew(commandArgs, jsonOutput),
+        "validate" => RunValidate(commandArgs, jsonOutput),
+        "scene" => RunScene(commandArgs, jsonOutput),
+        "script" => RunScript(commandArgs, jsonOutput),
+        "asset" => RunAsset(commandArgs, jsonOutput),
+        "pack" => RunPack(commandArgs, jsonOutput),
+        "build" => RunBuild(commandArgs, jsonOutput),
+        "package" => RunPackage(commandArgs, jsonOutput),
+        _ => UsageError(jsonOutput, $"Unknown command '{commandArgs[0]}'.")
+    };
 }
 catch (Exception exception) when (
-    exception is ArgumentException or
-    IOException or
-    UnauthorizedAccessException or
-    JsonException or
-    GamePackageException)
+    exception is ArgumentException or IOException or UnauthorizedAccessException or JsonException or GamePackageException)
 {
-    Console.Error.WriteLine($"Package creation failed: {exception.Message}");
+    string code = exception is GamePackageException or JsonException ? "M3D101" : "M3D102";
+    WriteError(jsonOutput, code, exception.Message, exception);
     return 1;
 }
 
-static void Pack(string projectDirectory, string outputPath)
+static int RunNew(string[] commandArgs, bool jsonOutput)
 {
-    string projectRoot = Path.GetFullPath(projectDirectory);
-    if (!Directory.Exists(projectRoot))
-        throw new DirectoryNotFoundException($"Project directory '{projectRoot}' does not exist.");
-    if ((File.GetAttributes(projectRoot) & FileAttributes.ReparsePoint) != 0)
-        throw new IOException("The project directory cannot be a symbolic link or reparse point.");
-
-    string manifestPath = Path.Combine(projectRoot, "manifest.json");
-    if (!File.Exists(manifestPath))
-        throw new FileNotFoundException("The project directory must contain manifest.json.", manifestPath);
-
-    string fullOutputPath = Path.GetFullPath(outputPath);
-    if (IsWithinDirectory(fullOutputPath, projectRoot))
-        throw new ArgumentException("The output package must be outside the project directory.", nameof(outputPath));
-    if (!string.Equals(Path.GetExtension(fullOutputPath), ".m3dgame", StringComparison.OrdinalIgnoreCase))
-        throw new ArgumentException("The output file must use the .m3dgame extension.", nameof(outputPath));
-
-    GamePackageManifest metadata = ReadMetadata(manifestPath);
-    List<PayloadFile> payloadFiles = EnumeratePayloads(projectRoot, manifestPath);
-
-    string? outputDirectory = Path.GetDirectoryName(fullOutputPath);
-    if (string.IsNullOrEmpty(outputDirectory))
-        throw new ArgumentException("The output path must include a directory.", nameof(outputPath));
-    Directory.CreateDirectory(outputDirectory);
-
-    string temporaryPath = Path.Combine(
-        outputDirectory,
-        $".{Path.GetFileName(fullOutputPath)}.{Guid.NewGuid():N}.tmp");
-
-    try
+    if (commandArgs.Length < 2)
+        return UsageError(jsonOutput, "new requires a project directory.");
+    string? title = null;
+    string? gameId = null;
+    for (int index = 2; index < commandArgs.Length; index++)
     {
-        using (var destination = new FileStream(
-                   temporaryPath,
-                   FileMode.CreateNew,
-                   FileAccess.Write,
-                   FileShare.None))
+        string option = commandArgs[index];
+        if (option is not ("--title" or "--id") || ++index >= commandArgs.Length)
+            return UsageError(jsonOutput, $"Invalid new option '{option}'.");
+        if (option == "--title")
+            title = commandArgs[index];
+        else
+            gameId = commandArgs[index];
+    }
+
+    string path = GameProjectService.Create(commandArgs[1], title, gameId);
+    WriteSuccess(jsonOutput, new { command = "new", projectDirectory = path });
+    return 0;
+}
+
+static int RunValidate(string[] commandArgs, bool jsonOutput)
+{
+    if (commandArgs.Length > 2)
+        return UsageError(jsonOutput, "validate accepts at most one project directory.");
+    GameProjectValidationResult result = GameProjectService.Validate(
+        commandArgs.Length == 2 ? commandArgs[1] : Environment.CurrentDirectory);
+    WriteSuccess(jsonOutput, new
+    {
+        command = "validate",
+        projectDirectory = result.ProjectDirectory,
+        gameId = result.GameId,
+        title = result.Title,
+        entryScene = result.EntryScene,
+        fileCount = result.FileCount
+    });
+    return 0;
+}
+
+static int RunScene(string[] commandArgs, bool jsonOutput)
+{
+    if (commandArgs.Length < 2)
+        return UsageError(jsonOutput, "scene requires the create or object subcommand.");
+    if (commandArgs[1] == "create")
+    {
+        if (commandArgs.Length < 4)
+            return UsageError(jsonOutput, "scene create requires a project directory and scene name.");
+        bool entry = commandArgs.Skip(4).SequenceEqual(new[] { "--entry" });
+        if (commandArgs.Length > 4 && !entry)
+            return UsageError(jsonOutput, "scene create accepts only --entry after the scene name.");
+        string path = GameAuthoringService.CreateScene(commandArgs[2], commandArgs[3], entry);
+        WriteSuccess(jsonOutput, new { command = "scene create", scene = path, entryScene = entry });
+        return 0;
+    }
+
+    if (commandArgs[1] == "object" && commandArgs.Length >= 3 && commandArgs[2] == "add")
+    {
+        if (commandArgs.Length < 5)
+            return UsageError(jsonOutput, "scene object add requires a project directory and scene path.");
+        string? name = null;
+        string? component = null;
+        float[]? position = null;
+        for (int index = 5; index < commandArgs.Length; index++)
         {
-            GamePackageFileSource[] sources = payloadFiles
-                .Select(file => new GamePackageFileSource(
-                    file.PackagePath,
-                    file.Kind,
-                    new DeferredReadStream(file.FullPath)))
-                .ToArray();
-            try
+            string option = commandArgs[index];
+            if (option is not ("--name" or "--component" or "--position") || ++index >= commandArgs.Length)
+                return UsageError(jsonOutput, $"Invalid scene object option '{option}'.");
+            string value = commandArgs[index];
+            if (option == "--name") name = value;
+            else if (option == "--component") component = value;
+            else
             {
-                GamePackageWriter.Write(destination, metadata, sources);
-            }
-            finally
-            {
-                foreach (GamePackageFileSource source in sources)
-                    source.Content.Dispose();
+                string[] parts = value.Split(',');
+                if (parts.Length != 3 || !parts.All(part => float.TryParse(part, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _)))
+                    return UsageError(jsonOutput, "--position must be three comma-separated numbers.");
+                position = parts.Select(part => float.Parse(part, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
             }
         }
+        if (string.IsNullOrWhiteSpace(name))
+            return UsageError(jsonOutput, "scene object add requires --name.");
+        GameAuthoringService.AddGameObject(commandArgs[3], commandArgs[4], name, component, position);
+        WriteSuccess(jsonOutput, new { command = "scene object add", scene = commandArgs[4], name, component });
+        return 0;
+    }
 
-        File.Move(temporaryPath, fullOutputPath, overwrite: true);
-        Console.WriteLine($"Created {fullOutputPath} ({payloadFiles.Count} files).");
-    }
-    finally
-    {
-        if (File.Exists(temporaryPath))
-            File.Delete(temporaryPath);
-    }
+    return UsageError(jsonOutput, "Unsupported scene subcommand.");
 }
 
-static GamePackageManifest ReadMetadata(string manifestPath)
+static int RunScript(string[] commandArgs, bool jsonOutput)
 {
-    using FileStream stream = File.OpenRead(manifestPath);
-    using JsonDocument document = JsonDocument.Parse(
-        stream,
-        new JsonDocumentOptions { MaxDepth = 32 });
-
-    JsonElement root = document.RootElement;
-    ValidateNoDuplicateProperties(root);
-    RequireProperties(
-        root,
-        "formatVersion",
-        "game",
-        "runtimeApi",
-        "entryScene",
-        "requiredCapabilities");
-    ValidateAllowedProperties(
-        root,
-        "formatVersion",
-        "game",
-        "runtimeApi",
-        "entryScene",
-        "scriptRuntime",
-        "requiredCapabilities",
-        "files");
-
-    ValidateObject(root.GetProperty("game"), new[] { "id", "title", "version" });
-    ValidateObject(root.GetProperty("runtimeApi"), new[] { "minimum", "maximumExclusive" });
-
-    if (root.TryGetProperty("scriptRuntime", out JsonElement scriptRuntime) &&
-        scriptRuntime.ValueKind != JsonValueKind.Null)
+    if (commandArgs.Length < 4 || commandArgs[1] != "create")
+        return UsageError(jsonOutput, "script create requires a project directory and script path.");
+    string template = "basic";
+    if (commandArgs.Length > 4)
     {
-        ValidateObject(scriptRuntime, new[] { "id", "apiVersion" });
+        if (commandArgs.Length != 6 || commandArgs[4] != "--template")
+            return UsageError(jsonOutput, "script create accepts [--template basic].");
+        template = commandArgs[5];
     }
-
-    if (root.TryGetProperty("files", out JsonElement files) &&
-        (files.ValueKind != JsonValueKind.Array || files.GetArrayLength() != 0))
-    {
-        throw new GamePackageException(
-            "The project manifest's files property must be omitted or an empty array; the packer derives it.");
-    }
-
-    var options = new JsonSerializerOptions
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = false,
-        MaxDepth = 32
-    };
-
-    GamePackageManifest metadata = JsonSerializer.Deserialize<GamePackageManifest>(
-        root.GetRawText(),
-        options) ?? throw new GamePackageException("The project manifest is empty or null.");
-
-    if (metadata.Files is null || metadata.Files.Count != 0)
-        throw new GamePackageException("The packer derives the project manifest's files list.");
-
-    return metadata;
+    string path = GameAuthoringService.CreateScript(commandArgs[2], commandArgs[3], template);
+    WriteSuccess(jsonOutput, new { command = "script create", script = path, template });
+    return 0;
 }
 
-static List<PayloadFile> EnumeratePayloads(string projectRoot, string manifestPath)
+static int RunAsset(string[] commandArgs, bool jsonOutput)
 {
-    var result = new List<PayloadFile>();
-    var pendingDirectories = new Stack<string>();
-    pendingDirectories.Push(projectRoot);
-
-    while (pendingDirectories.Count > 0)
+    if (commandArgs.Length < 4 || commandArgs[1] != "add")
+        return UsageError(jsonOutput, "asset add requires a project directory and source file.");
+    string? targetPath = null;
+    if (commandArgs.Length > 4)
     {
-        string currentDirectory = pendingDirectories.Pop();
-        foreach (string entryPath in Directory.EnumerateFileSystemEntries(currentDirectory))
+        if (commandArgs.Length != 6 || commandArgs[4] != "--name")
+            return UsageError(jsonOutput, "asset add accepts [--name <project-relative-path>].");
+        targetPath = commandArgs[5];
+    }
+    string path = GameAuthoringService.AddAsset(commandArgs[2], commandArgs[3], targetPath);
+    WriteSuccess(jsonOutput, new { command = "asset add", asset = path });
+    return 0;
+}
+
+static int RunPack(string[] commandArgs, bool jsonOutput)
+{
+    if (commandArgs.Length != 3)
+        return UsageError(jsonOutput, "pack requires a project directory and output package path.");
+    (string path, int count) = GameAuthoringService.Pack(commandArgs[1], commandArgs[2]);
+    WriteSuccess(jsonOutput, new { command = "pack", output = path, fileCount = count });
+    return 0;
+}
+
+static int RunBuild(string[] commandArgs, bool jsonOutput)
+{
+    if (commandArgs.Length != 5 || commandArgs[1] != "--target")
+        return UsageError(jsonOutput, "build syntax: build --target <target> <project-directory> <output.m3dgame>.");
+    string path = GameAuthoringService.Build(commandArgs[3], commandArgs[2], commandArgs[4]);
+    WriteSuccess(jsonOutput, new { command = "build", target = commandArgs[2], output = path });
+    return 0;
+}
+
+static int RunPackage(string[] commandArgs, bool jsonOutput)
+{
+    if (commandArgs.Length != 3 || commandArgs[1] != "inspect")
+        return UsageError(jsonOutput, "package inspect requires a package file path.");
+    using FileStream stream = File.OpenRead(commandArgs[2]);
+    using GamePackageReader package = GamePackageReader.Open(stream);
+    WriteSuccess(jsonOutput, new
+    {
+        command = "package inspect",
+        game = package.Manifest.Game,
+        entryScene = package.Manifest.EntryScene,
+        fileCount = package.Manifest.Files.Count,
+        files = package.Manifest.Files.Select(file => new { file.Path, file.Kind, file.SizeBytes, file.Sha256 })
+    });
+    return 0;
+}
+
+static int UsageError(bool jsonOutput, string message)
+{
+    WriteError(jsonOutput, "M3D001", message);
+    if (!jsonOutput)
+        PrintUsage();
+    return 2;
+}
+
+static void WriteSuccess(bool jsonOutput, object result)
+{
+    if (jsonOutput)
+        Console.WriteLine(JsonSerializer.Serialize(new { ok = true, result }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+    else
+        Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true }));
+}
+
+static void WriteError(bool jsonOutput, string code, string message, Exception? exception = null)
+{
+    if (jsonOutput)
+    {
+        string? file = exception is GamePackageException packageException
+            ? packageException.FilePath
+            : exception is FileNotFoundException fileNotFound ? fileNotFound.FileName : null;
+        JsonException? jsonException = exception as JsonException ?? exception?.InnerException as JsonException;
+        long? line = jsonException?.LineNumber;
+        long? bytePosition = jsonException?.BytePositionInLine;
+        Console.Error.WriteLine(JsonSerializer.Serialize(new
         {
-            FileAttributes attributes = File.GetAttributes(entryPath);
-            if ((attributes & FileAttributes.ReparsePoint) != 0)
-                throw new IOException($"Symbolic links and reparse points are not supported: '{entryPath}'.");
-
-            if ((attributes & FileAttributes.Directory) != 0)
-            {
-                pendingDirectories.Push(entryPath);
-                continue;
-            }
-
-            if (string.Equals(entryPath, manifestPath, PathComparison()))
-                continue;
-
-            string packagePath = Path.GetRelativePath(projectRoot, entryPath)
-                .Replace(Path.DirectorySeparatorChar, '/')
-                .Replace(Path.AltDirectorySeparatorChar, '/');
-            result.Add(new PayloadFile(
-                entryPath,
-                packagePath,
-                GetFileKind(packagePath)));
-        }
+            ok = false,
+            diagnostic = new { code, message, file, line, bytePosition }
+        }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
     }
-
-    return result;
-}
-
-static string GetFileKind(string path)
-{
-    if (path.StartsWith("scenes/", StringComparison.Ordinal))
-        return GamePackageFileKinds.Scene;
-    if (path.StartsWith("scripts/", StringComparison.Ordinal))
+    else
     {
-        if (!path.EndsWith(".lua", StringComparison.Ordinal))
-            throw new GamePackageException($"Only Lua source files are supported under scripts/: '{path}'.");
-        return GamePackageFileKinds.Script;
+        Console.Error.WriteLine($"{code}: {message}");
     }
-    if (path.StartsWith("assets/common/", StringComparison.Ordinal))
-        return GamePackageFileKinds.Asset;
-    if (path.StartsWith("content/", StringComparison.Ordinal))
-        return GamePackageFileKinds.Content;
-
-    return GamePackageFileKinds.Data;
-}
-
-static void ValidateObject(JsonElement element, string[] allowedProperties)
-{
-    if (element.ValueKind != JsonValueKind.Object)
-        throw new GamePackageException("Project manifest sections must be JSON objects.");
-    ValidateAllowedProperties(element, allowedProperties);
-    RequireProperties(element, allowedProperties);
-}
-
-static void ValidateAllowedProperties(JsonElement element, params string[] allowedProperties)
-{
-    if (element.ValueKind != JsonValueKind.Object)
-        throw new GamePackageException("Project manifest sections must be JSON objects.");
-
-    var allowed = new HashSet<string>(allowedProperties, StringComparer.Ordinal);
-    foreach (JsonProperty property in element.EnumerateObject())
-    {
-        if (!allowed.Contains(property.Name))
-            throw new GamePackageException($"The project manifest contains unsupported property '{property.Name}'.");
-    }
-}
-
-static void RequireProperties(JsonElement element, params string[] properties)
-{
-    if (element.ValueKind != JsonValueKind.Object)
-        throw new GamePackageException("The project manifest root and metadata sections must be JSON objects.");
-
-    foreach (string property in properties)
-    {
-        if (!element.TryGetProperty(property, out _))
-            throw new GamePackageException($"The project manifest is missing required property '{property}'.");
-    }
-}
-
-static void ValidateNoDuplicateProperties(JsonElement element)
-{
-    if (element.ValueKind == JsonValueKind.Object)
-    {
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (JsonProperty property in element.EnumerateObject())
-        {
-            if (!names.Add(property.Name))
-                throw new GamePackageException($"The project manifest contains duplicate property '{property.Name}'.");
-            ValidateNoDuplicateProperties(property.Value);
-        }
-    }
-    else if (element.ValueKind == JsonValueKind.Array)
-    {
-        foreach (JsonElement child in element.EnumerateArray())
-            ValidateNoDuplicateProperties(child);
-    }
-}
-
-static bool IsWithinDirectory(string path, string directory)
-{
-    string directoryPrefix = Path.TrimEndingDirectorySeparator(directory) + Path.DirectorySeparatorChar;
-    return path.StartsWith(directoryPrefix, PathComparison()) ||
-        string.Equals(path, Path.TrimEndingDirectorySeparator(directory), PathComparison());
 }
 
 static void PrintUsage()
 {
-    Console.Error.WriteLine("Usage: m3dgame pack <project-directory> <output.m3dgame>");
-    Console.Error.WriteLine("The project directory contains manifest.json and package payload files.");
-}
-
-static StringComparison PathComparison() =>
-    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-
-sealed record PayloadFile(string FullPath, string PackagePath, string Kind);
-
-sealed class DeferredReadStream : Stream
-{
-    private readonly string _path;
-    private FileStream? _stream;
-    private bool _disposed;
-
-    public DeferredReadStream(string path)
-    {
-        _path = path;
-    }
-
-    public override bool CanRead => !_disposed;
-    public override bool CanSeek => false;
-    public override bool CanWrite => false;
-    public override long Length => throw new NotSupportedException();
-    public override long Position
-    {
-        get => throw new NotSupportedException();
-        set => throw new NotSupportedException();
-    }
-
-    public override int Read(byte[] buffer, int offset, int count)
-    {
-        if (_disposed)
-            throw new ObjectDisposedException(nameof(DeferredReadStream));
-        _stream ??= File.OpenRead(_path);
-        return _stream.Read(buffer, offset, count);
-    }
-
-    public override void Flush() => throw new NotSupportedException();
-    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-    public override void SetLength(long value) => throw new NotSupportedException();
-    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            _disposed = true;
-            _stream?.Dispose();
-        }
-        base.Dispose(disposing);
-    }
+    Console.WriteLine("Usage:");
+    Console.WriteLine("  m3dgame new <project-dir> [--title <title>] [--id <reverse-dns-id>] [--json]");
+    Console.WriteLine("  m3dgame validate [project-dir] [--json]");
+    Console.WriteLine("  m3dgame scene create <project-dir> <scene-name> [--entry] [--json]");
+    Console.WriteLine("  m3dgame scene object add <project-dir> <scene-path> --name <name> [--component <type>] [--position x,y,z]");
+    Console.WriteLine("  m3dgame script create <project-dir> <script-path.lua> [--template basic]");
+    Console.WriteLine("  m3dgame asset add <project-dir> <source-file> [--name <project-relative-path>]");
+    Console.WriteLine("  m3dgame pack <project-dir> <output.m3dgame> [--json]");
+    Console.WriteLine("  m3dgame build --target <target> <project-dir> <output.m3dgame> [--json]");
+    Console.WriteLine("  m3dgame package inspect <package.m3dgame> [--json]");
 }

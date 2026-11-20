@@ -266,12 +266,18 @@ rigidbody.AddForce(new Vector3(0, 5, 0));
 dotnet restore Mono3DGameEngine.sln
 dotnet build Mono3DGameEngine.sln
 
-# Run the sample game
-dotnet run --project Mono3DGameEngine.Player/Mono3DGameEngine.Player.csproj
+# Create, design, validate, build, and launch a Desktop game package
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- new ./MyGame --title "My Game"
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene create ./MyGame level-two
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene object add ./MyGame scenes/level-two.json --name Cube --component primitiveRenderer --position 0,1,0
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- asset add ./MyGame ./icon.png
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- validate ./MyGame
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- build --target desktop ./MyGame ./MyGame-desktop.m3dgame
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- package inspect ./MyGame-desktop.m3dgame
+dotnet run --project Mono3DGameEngine.Player -- "<full-path-to-MyGame-desktop.m3dgame>"
 
-# Pack a game project directory and launch the resulting package
-dotnet run --project Mono3DGameEngine.GamePackage.Cli -- pack ./Samples/MinimalGame ./MinimalGame.m3dgame
-dotnet run --project Mono3DGameEngine.Player -- ./MinimalGame.m3dgame
+# Agent-friendly structured output
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- validate ./MyGame --json
 ```
 
 Applications should reference `Mono3DGameEngine.SDK`; its dependency exposes the
@@ -281,22 +287,32 @@ runtime API. For a local checkout, add a project reference:
 dotnet add <your-game-project.csproj> reference Mono3DGameEngine.SDK/Mono3DGameEngine.SDK.csproj
 ```
 
-The Player runs the sample game when no package path is supplied. Pass a
-`.m3dgame` file to launch a packaged game. The initial Desktop Player supports
-the data-only scene format documented in
+The GameStudio CLI creates and validates projects, authors supported scene
+objects, adds Lua source and assets, packages projects, and builds Desktop-targeted
+`.m3dgame` packages. Run it with `--help` for commands and options; use `--json`
+for machine-readable results and diagnostics. Desktop builds do not compile
+native executables or source assets; browser and mobile targets are not yet
+implemented. The Player is a command-line executable that requires the fully
+qualified path to a `.m3dgame` package; publish it separately from the package
+when you need a runnable Windows build. The initial Desktop Player supports the
+data-only scene format documented in
 [GAME_PACKAGE_FORMAT.md](GAME_PACKAGE_FORMAT.md); Lua scripts can be packaged
-but are not yet executable.
+but are not yet executable. See [GAME_STUDIO_CLI.md](GAME_STUDIO_CLI.md) for the
+project layout and CLI contract, and [the repository Agent Skills](.agents/skills/README.md)
+for reusable agent workflows to author, validate, build, package, and run games.
 
 ## Project Structure
 
 ```
 Mono3DGameEngine.sln
+├── .agents/skills/            # Reusable agent skills for GameStudio CLI workflows
 ├── Mono3DGameEngine/          # Runtime library and engine systems
 ├── Mono3DGameEngine.SDK/      # Application-facing runtime SDK
 ├── Mono3DGameEngine.GamePackage/ # Platform-neutral package reader/writer
-├── Mono3DGameEngine.GamePackage.Tests/ # Package validation tests
-├── Mono3DGameEngine.GamePackage.Cli/ # Game package pack command
-├── Mono3DGameEngine.Player/   # Executable host and sample game
+├── Mono3DGameEngine.GameStudio.Core/ # Reusable project authoring/validation
+├── Mono3DGameEngine.GamePackage.Tests/ # Package and project lifecycle tests
+├── Mono3DGameEngine.GamePackage.Cli/ # GameStudio command-line host
+├── Mono3DGameEngine.Player/   # Platform host and package player
 └── Samples/MinimalGame/       # Example package project directory
 ```
 

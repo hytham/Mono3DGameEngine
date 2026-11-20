@@ -1,7 +1,7 @@
 # Game Package Format (Draft v1)
 
-**Status:** Draft v1. The platform-neutral reader/writer, pack CLI, DesktopGL
-package Player, and focused package tests are implemented.
+**Status:** Draft v1. The platform-neutral reader/writer, GameStudio project
+creation/validation and pack CLI, DesktopGL package Player, and focused tests are implemented.
 
 This document defines the first portable game-package contract for Mono3DGameEngine
 Players. A package is content consumed by a Player, not an executable containing
@@ -168,7 +168,8 @@ and other paths are `data`. Symbolic links and reparse points are rejected.
 ```bash
 dotnet run --project Mono3DGameEngine.GamePackage.Cli -- \
   pack ./Samples/MinimalGame ./MinimalGame.m3dgame
-dotnet run --project Mono3DGameEngine.Player -- ./MinimalGame.m3dgame
+dotnet run --project Mono3DGameEngine.Player -- \
+  "<full-path-to-MinimalGame.m3dgame>"
 ```
 
 ## Desktop scene JSON v1

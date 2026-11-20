@@ -2,22 +2,26 @@
 
 ## Project Boundaries
 
-The dependency flow after Player integration is:
+The current dependency boundaries are:
 
 ```text
-Mono3DGameEngine.Player -> Mono3DGameEngine.SDK -> Mono3DGameEngine.Runtime
-                 └─────> Mono3DGameEngine.GamePackage (next integration)
+GamePackage.Cli -> GameStudio.Core -> GamePackage
+Player -> SDK -> Runtime
+Player -> GamePackage
 ```
 
 - **Runtime** is the core library. It contains the engine systems and keeps the
   existing `Mono3DGameEngine.*` namespaces.
 - **SDK** is the application dependency: consumers reference it to receive the
   runtime API without depending on the Player executable.
-- **Player** owns the process entry point, platform host, and current sample.
-  The future game-package dependency is intentionally not wired until its
-  packaging and loading contract are defined.
+- **Player** owns the platform host and package launch behavior; it does not
+  depend on the authoring CLI or GameStudio Core.
 - **GamePackage** reads and writes game archives independently of Runtime.
-  It is not referenced by Player yet; the v1 contract is documented in
+- **GameStudio Core** owns reusable project creation and validation operations.
+  It is separate from the CLI host so future tools can reuse these operations.
+- **GamePackage.Cli** is the command-line front end for project authoring,
+  validation, and packaging. Its initial contract is described in
+  [GAME_STUDIO_CLI.md](GAME_STUDIO_CLI.md), and the package contract remains in
   [GAME_PACKAGE_FORMAT.md](GAME_PACKAGE_FORMAT.md).
 
 ```

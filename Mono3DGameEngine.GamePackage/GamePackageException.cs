@@ -11,4 +11,18 @@ public sealed class GamePackageException : Exception
         : base(message, innerException)
     {
     }
+
+    public GamePackageException(string message, Exception innerException, string filePath)
+        : base(message, innerException)
+    {
+        FilePath = filePath;
+    }
+
+    public GamePackageException(string message, string filePath)
+        : base(message)
+    {
+        FilePath = filePath;
+    }
+
+    public string? FilePath { get; }
 }
