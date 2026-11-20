@@ -9,17 +9,19 @@ The terms **archive**, **Desktop game package**, and **Player executable** refer
 
 ## Build sequence
 
+If you have not already selected the project, activate it with `dotnet run --project Mono3DGameEngine.GamePackage.Cli -- activate <project-dir>`. The selection persists across CLI processes for the current user. After activation, omit `<project-dir>` from validation, pack, and Desktop build commands; explicit paths remain supported.
+
 1. Validate the project:
 
    ```text
-   dotnet run --project Mono3DGameEngine.GamePackage.Cli -- validate <project-dir> --json
+   dotnet run --project Mono3DGameEngine.GamePackage.Cli -- validate [project-dir] --json
    ```
 
 2. Select the output based on the request:
 
    ```text
-   dotnet run --project Mono3DGameEngine.GamePackage.Cli -- pack <project-dir> <output.m3dgame> --json
-   dotnet run --project Mono3DGameEngine.GamePackage.Cli -- build --target desktop <project-dir> <output.m3dgame> --json
+   dotnet run --project Mono3DGameEngine.GamePackage.Cli -- pack [project-dir] <output.m3dgame> --json
+   dotnet run --project Mono3DGameEngine.GamePackage.Cli -- build --target desktop [project-dir] <output.m3dgame> --json
    ```
 
    Use `pack` for a general content archive. Use Desktop `build` for a package intended for the current Desktop Player. It rejects scripts and platform-incompatible content.

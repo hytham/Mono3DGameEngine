@@ -78,6 +78,112 @@ public static class GameAuthoringService
         WriteSceneAtomically(fullPath, packagePath, scene);
     }
 
+    public static void UpdateGameObject(
+        string projectDirectory,
+        string scenePath,
+        string name,
+        string? newName = null,
+        float[]? position = null,
+        float[]? rotationEulerDegrees = null,
+        float[]? scale = null,
+        bool? active = null)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("A game object name is required.", nameof(name));
+        if (newName is not null && string.IsNullOrWhiteSpace(newName))
+            throw new ArgumentException("A replacement game object name cannot be empty.", nameof(newName));
+        if (newName is null && position is null && rotationEulerDegrees is null && scale is null && active is null)
+            throw new ArgumentException("At least one game object property must be specified.");
+        ValidateVector(position, nameof(position));
+        ValidateVector(rotationEulerDegrees, nameof(rotationEulerDegrees));
+        ValidateVector(scale, nameof(scale));
+
+        GameProject project = GameProjectService.LoadAndValidate(projectDirectory);
+        string packagePath = NormalizeScenePath(scenePath);
+        string fullPath = ResolveProjectFile(project.RootDirectory, packagePath);
+        if (!File.Exists(fullPath))
+            throw new FileNotFoundException($"Scene '{packagePath}' does not exist.", fullPath);
+
+        JsonObject scene = ReadScene(fullPath, packagePath);
+        JsonArray objects = scene["objects"]!.AsArray();
+        int objectIndex = FindGameObjectIndex(objects, name, packagePath);
+        JsonObject gameObject = objects[objectIndex]!.AsObject();
+        if (newName is not null)
+        {
+            for (int index = 0; index < objects.Count; index++)
+            {
+                if (index != objectIndex && string.Equals((string?)objects[index]?["name"], newName, StringComparison.Ordinal))
+                    throw new GamePackageException($"Scene '{packagePath}' already contains an object named '{newName}'.");
+            }
+            gameObject["name"] = newName;
+        }
+
+        if (position is not null || rotationEulerDegrees is not null || scale is not null)
+        {
+            JsonObject transform = gameObject["transform"] as JsonObject ?? new JsonObject();
+            gameObject["transform"] = transform;
+            if (position is not null)
+                transform["position"] = ToJsonArray(position);
+            if (rotationEulerDegrees is not null)
+                transform["rotationEulerDegrees"] = ToJsonArray(rotationEulerDegrees);
+            if (scale is not null)
+                transform["scale"] = ToJsonArray(scale);
+        }
+        if (active.HasValue)
+            gameObject["active"] = active.Value;
+
+        WriteSceneAtomically(fullPath, packagePath, scene);
+    }
+
+    public static void RemoveGameObject(string projectDirectory, string scenePath, string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("A game object name is required.", nameof(name));
+
+        GameProject project = GameProjectService.LoadAndValidate(projectDirectory);
+        string packagePath = NormalizeScenePath(scenePath);
+        string fullPath = ResolveProjectFile(project.RootDirectory, packagePath);
+        if (!File.Exists(fullPath))
+            throw new FileNotFoundException($"Scene '{packagePath}' does not exist.", fullPath);
+
+        JsonObject scene = ReadScene(fullPath, packagePath);
+        JsonArray objects = scene["objects"]!.AsArray();
+        int objectIndex = FindGameObjectIndex(objects, name, packagePath);
+        objects.RemoveAt(objectIndex);
+        WriteSceneAtomically(fullPath, packagePath, scene);
+    }
+
+    public static void AddGameObjectComponent(
+        string projectDirectory,
+        string scenePath,
+        string objectName,
+        string componentType)
+    {
+        if (string.IsNullOrWhiteSpace(objectName))
+            throw new ArgumentException("A game object name is required.", nameof(objectName));
+        if (string.IsNullOrWhiteSpace(componentType))
+            throw new ArgumentException("A component type is required.", nameof(componentType));
+        JsonObject component = CreateComponent(componentType);
+
+        GameProject project = GameProjectService.LoadAndValidate(projectDirectory);
+        string packagePath = NormalizeScenePath(scenePath);
+        string fullPath = ResolveProjectFile(project.RootDirectory, packagePath);
+        if (!File.Exists(fullPath))
+            throw new FileNotFoundException($"Scene '{packagePath}' does not exist.", fullPath);
+
+        JsonObject scene = ReadScene(fullPath, packagePath);
+        JsonArray objects = scene["objects"]!.AsArray();
+        JsonObject gameObject = objects[FindGameObjectIndex(objects, objectName, packagePath)]!.AsObject();
+        JsonArray components = gameObject["components"] as JsonArray ?? new JsonArray();
+        if (components.Any(item => string.Equals((string?)item?["type"], componentType, StringComparison.Ordinal)))
+            throw new GamePackageException($"Game object '{objectName}' already has a '{componentType}' component.");
+
+        if (gameObject["components"] is null)
+            gameObject["components"] = components;
+        components.Add(component);
+        WriteSceneAtomically(fullPath, packagePath, scene);
+    }
+
     public static string CreateScript(string projectDirectory, string scriptPath, string template = "basic")
     {
         GameProject project = GameProjectService.LoadAndValidate(projectDirectory);
@@ -254,6 +360,32 @@ public static class GameAuthoringService
         "directionalLight" => new JsonObject { ["type"] = "directionalLight" },
         _ => throw new ArgumentException($"Unsupported component type '{type}'. Supported types: camera, firstPersonCamera, primitiveRenderer, directionalLight.", nameof(type))
     };
+
+    private static int FindGameObjectIndex(JsonArray objects, string name, string scenePath)
+    {
+        int foundIndex = -1;
+        for (int index = 0; index < objects.Count; index++)
+        {
+            if (!string.Equals((string?)objects[index]?["name"], name, StringComparison.Ordinal))
+                continue;
+            if (foundIndex >= 0)
+                throw new GamePackageException($"Scene '{scenePath}' contains multiple objects named '{name}'; the object is ambiguous.");
+            foundIndex = index;
+        }
+
+        if (foundIndex < 0)
+            throw new GamePackageException($"Scene '{scenePath}' does not contain an object named '{name}'.");
+        return foundIndex;
+    }
+
+    private static void ValidateVector(float[]? vector, string parameterName)
+    {
+        if (vector is not null && (vector.Length != 3 || vector.Any(value => !float.IsFinite(value))))
+            throw new ArgumentException("Transform vectors must contain exactly three finite numbers.", parameterName);
+    }
+
+    private static JsonArray ToJsonArray(float[] vector) =>
+        new(vector.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
 
     private static string NormalizeSceneName(string name)
     {

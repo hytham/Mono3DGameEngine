@@ -13,16 +13,34 @@ Run commands from the repository root. Check `GAME_STUDIO_CLI.md` for current de
 dotnet run --project Mono3DGameEngine.GamePackage.Cli -- new <project-dir> --title "<title>" --id <reverse-dns-id>
 ```
 
-Choose a project directory that does not contain files; `new` does not overwrite existing project content. The CLI creates `manifest.json` and the `scenes/main.json` entry scene. Supply an identifier controlled by the project owner rather than shipping the default `com.example` ID.
+Choose a project directory that does not contain files; `new` does not overwrite existing project content. The CLI creates `manifest.json` and the `scenes/main.json` entry scene. Supply an identifier controlled by the project owner rather than shipping the default `com.example` ID. Activate it once so subsequent commands can omit the project directory:
 
-## Author scenes and objects
+```text
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- activate <project-dir>
+```
+
+Activation without a path selects the current working directory. The selected project persists across CLI processes for the current user; explicit project paths remain available when switching temporarily.
+
+## Author scenes, objects, and lights
 
 ```text
 dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene create <project-dir> <scene-name> [--entry]
 dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene object add <project-dir> <scene-name-or-scenes/path.json> --name <object-name> [--component camera|firstPersonCamera|primitiveRenderer|directionalLight] [--position x,y,z]
 ```
 
-Supported component types are exactly `camera`, `firstPersonCamera`, `primitiveRenderer`, and `directionalLight`. `primitiveRenderer` creates a cube with a default white color. The scene name can be a short scene name or a JSON path under `scenes/`. Validate after edits; invalid scene structure reports a diagnostic with the scene path and, for JSON parse failures, line and byte position.
+Example: create an entry scene, then add a camera, cube, and default directional light as separate objects:
+
+```text
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene create <project-dir> level-one --entry
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene object add <project-dir> level-one --name MainCamera --component camera --position 0,3,10
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene object add <project-dir> level-one --name Cube --component primitiveRenderer --position 0,0,0
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene object add <project-dir> level-one --name Sun --component directionalLight --position 0,5,0
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene object component add <project-dir> level-one --object MainCamera --type firstPersonCamera
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene object update <project-dir> level-one --name Cube --position 1,0,0 --rotation 0,45,0 --scale 2,2,2 --active true
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene object remove <project-dir> level-one --name Cube
+```
+
+Supported component types are exactly `camera`, `firstPersonCamera`, `primitiveRenderer`, and `directionalLight`. `primitiveRenderer` creates a cube with a default white color. `directionalLight` creates a default light; the CLI currently cannot set light color, intensity, or direction and does not expose point/spot lights. Each object-add command creates a new object with at most one component; use `scene object component add` to attach another supported, non-duplicate component to an existing object. `scene object update` can rename an object and set position, rotation (Euler degrees), scale, and active state while preserving unspecified fields. The scene name can be a short name or a JSON path under `scenes/`. Validate after edits; invalid scene structure reports a diagnostic with the scene path and, for JSON parse failures, line and byte position.
 
 ## Add assets and scripts
 

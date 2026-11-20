@@ -266,13 +266,17 @@ rigidbody.AddForce(new Vector3(0, 5, 0));
 dotnet restore Mono3DGameEngine.sln
 dotnet build Mono3DGameEngine.sln
 
-# Create, design, validate, build, and launch a Desktop game package
+# Create a project and activate it for subsequent commands
 dotnet run --project Mono3DGameEngine.GamePackage.Cli -- new ./MyGame --title "My Game"
-dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene create ./MyGame level-two
-dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene object add ./MyGame scenes/level-two.json --name Cube --component primitiveRenderer --position 0,1,0
-dotnet run --project Mono3DGameEngine.GamePackage.Cli -- asset add ./MyGame ./icon.png
-dotnet run --project Mono3DGameEngine.GamePackage.Cli -- validate ./MyGame
-dotnet run --project Mono3DGameEngine.GamePackage.Cli -- build --target desktop ./MyGame ./MyGame-desktop.m3dgame
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- activate ./MyGame
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene create level-two --entry
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene object add scenes/level-two.json --name Player --component camera --position 0,3,10
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene object component add level-two --object Player --type firstPersonCamera
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene object add scenes/level-two.json --name Cube --component primitiveRenderer --position 0,1,0
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene object update level-two --name Cube --position 1,1,0 --rotation 0,45,0
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- asset add ./icon.png
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- validate
+dotnet run --project Mono3DGameEngine.GamePackage.Cli -- build --target desktop ./MyGame-desktop.m3dgame
 dotnet run --project Mono3DGameEngine.GamePackage.Cli -- package inspect ./MyGame-desktop.m3dgame
 dotnet run --project Mono3DGameEngine.Player -- "<full-path-to-MyGame-desktop.m3dgame>"
 

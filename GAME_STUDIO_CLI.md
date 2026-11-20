@@ -17,24 +17,41 @@ MyGame/
 
 `new` creates a minimal project with a `scenes/main.json` entry scene. The default game ID is `com.example.<normalized-title>`; users should replace this placeholder with an identifier they control before distribution. `validate` checks manifest structure and metadata, payload paths and kinds, derives file sizes and hashes for package validation, verifies the entry scene, and applies the same supported scene schema used by the Player. Script creation preserves Lua source and declares its runtime metadata; the Desktop Player still cannot execute scripts.
 
+## Active project
+
+`activate [project-directory]` validates and selects a project for subsequent CLI commands. With no directory argument, it activates the current working directory. The selection is persisted in the current user's local application data and remains active across separate CLI processes until another project is activated. Commands that take a project directory accept it as optional after activation; explicit project paths continue to work and override the active selection. `new` still requires a destination and does not implicitly activate it. If no project is active, project-editing commands without an explicit path return a diagnostic instructing the user to run `activate`.
+
+```text
+m3dgame activate ./MyGame
+m3dgame scene create level-two --entry
+m3dgame scene object add level-two --name Player --component camera --position 0,3,10
+m3dgame validate --json
+m3dgame build --target desktop ./MyGame.m3dgame --json
+```
+
 ## Commands
 
 Run commands from the repository using `dotnet run --project Mono3DGameEngine.GamePackage.Cli -- <command>`:
 
 ```text
 m3dgame new <project-directory> [--title <title>] [--id <reverse-dns-id>] [--json]
+m3dgame activate [project-directory] [--json]
 m3dgame validate [project-directory] [--json]
-m3dgame scene create <project-directory> <scene-name> [--entry] [--json]
-m3dgame scene object add <project-directory> <scene-path> --name <name> [--component <type>] [--position x,y,z] [--json]
-m3dgame script create <project-directory> <script-path.lua> [--template basic] [--json]
-m3dgame asset add <project-directory> <source-file> [--name <project-relative-path>] [--json]
-m3dgame pack <project-directory> <output.m3dgame> [--json]
-m3dgame build --target desktop <project-directory> <output.m3dgame> [--json]
+m3dgame scene create [project-directory] <scene-name> [--entry] [--json]
+m3dgame scene object add [project-directory] <scene-path> --name <name> [--component <type>] [--position x,y,z] [--json]
+m3dgame scene object update [project-directory] <scene-path> --name <name> [--rename <new-name>] [--position x,y,z] [--rotation x,y,z] [--scale x,y,z] [--active true|false] [--json]
+m3dgame scene object remove [project-directory] <scene-path> --name <name> [--json]
+m3dgame scene object component add [project-directory] <scene-path> --object <name> --type <component-type> [--json]
+m3dgame script create [project-directory] <script-path.lua> [--template basic] [--json]
+m3dgame asset add [project-directory] <source-file> [--name <project-relative-path>] [--json]
+m3dgame pack [project-directory] <output.m3dgame> [--json]
+m3dgame build --target desktop [project-directory] <output.m3dgame> [--json]
 m3dgame package inspect <package.m3dgame> [--json]
 m3dgame --help
 ```
 
-`validate` defaults to the current working directory. Commands do not prompt. `new` can use a missing or empty directory and does not overwrite existing project files. Scene object components are limited to `camera`, `firstPersonCamera`, `primitiveRenderer`, and `directionalLight`, matching the current Player schema. A scene name argument may be a short name (stored as `scenes/<name>.json`) or an existing `.json` path under `scenes/`. Script and asset paths are constrained to their project roots and never overwrite existing files. `--json` may appear anywhere in a command and emits one JSON result or diagnostic record; successful human-readable output is also JSON for now.
+`validate` uses the active project when no path is specified, or the current working directory if no project has been activated. Commands do not prompt. `new` can use a missing or empty directory and does not overwrite existing project files. Scene object components are limited to `camera`, `firstPersonCamera`, `primitiveRenderer`, and `directionalLight`, matching the current Player schema.
+`scene object add` creates an object with at most one component; `scene object component add` attaches another supported component to an existing object and rejects duplicate component types. `scene object update` can rename an object, set its position, Euler rotation in degrees, scale, or active state; omitted fields remain unchanged. `scene object remove` deletes the named object. Object names must uniquely identify an object in that scene for update, removal, or component addition. The current CLI cannot remove components or configure component-specific properties such as light intensity. A scene name argument may be a short name (stored as `scenes/<name>.json`) or an existing `.json` path under `scenes/`. Script and asset paths are constrained to their project roots and never overwrite existing files. `--json` may appear anywhere in a command and emits one JSON result or diagnostic record; successful human-readable output is also JSON for now.
 
 ## Diagnostics and process status
 
@@ -44,6 +61,7 @@ m3dgame --help
 - `M3D001`: command usage error.
 - `M3D101`: invalid project or package metadata/content.
 - `M3D102`: project path or filesystem operation failed.
+- `M3D103`: a command needs an active project, but none has been activated.
 
 JSON failures have this shape:
 

@@ -55,6 +55,75 @@ public sealed class GameAuthoringServiceTests
     }
 
     [Fact]
+    public void SceneObjectsCanBeUpdatedRenamedAndReceiveAdditionalComponents()
+    {
+        string project = CreateTempDirectory();
+        try
+        {
+            GameProjectService.Create(project, "Object Editing Test");
+            GameAuthoringService.AddGameObject(project, "main", "MainCamera", "camera");
+
+            GameAuthoringService.UpdateGameObject(
+                project,
+                "main",
+                "MainCamera",
+                newName: "Player",
+                position: new[] { 1f, 2f, 3f },
+                rotationEulerDegrees: new[] { 0f, 90f, 0f },
+                scale: new[] { 2f, 2f, 2f },
+                active: false);
+            GameAuthoringService.AddGameObjectComponent(project, "main", "Player", "firstPersonCamera");
+
+            Assert.Equal(1, GameProjectService.Validate(project).FileCount);
+            using JsonDocument scene = JsonDocument.Parse(File.ReadAllText(Path.Combine(project, "scenes", "main.json")));
+            JsonElement player = scene.RootElement.GetProperty("objects")[0];
+            Assert.Equal("Player", player.GetProperty("name").GetString());
+            Assert.False(player.GetProperty("active").GetBoolean());
+            Assert.Equal(1f, player.GetProperty("transform").GetProperty("position")[0].GetSingle());
+            Assert.Equal(90f, player.GetProperty("transform").GetProperty("rotationEulerDegrees")[1].GetSingle());
+            Assert.Equal(2f, player.GetProperty("transform").GetProperty("scale")[0].GetSingle());
+            Assert.Equal(2, player.GetProperty("components").GetArrayLength());
+            Assert.Equal("firstPersonCamera", player.GetProperty("components")[1].GetProperty("type").GetString());
+        }
+        finally
+        {
+            DeleteDirectory(project);
+        }
+    }
+
+    [Fact]
+    public void SceneObjectRemoveDeletesOnlyNamedObjectAndAdditionalComponentRejectsDuplicates()
+    {
+        string project = CreateTempDirectory();
+        try
+        {
+            GameProjectService.Create(project, "Object Removal Test");
+            GameAuthoringService.AddGameObject(project, "main", "Player", "camera");
+            GameAuthoringService.AddGameObject(project, "main", "Sun", "directionalLight");
+            GameAuthoringService.AddGameObjectComponent(project, "main", "Player", "firstPersonCamera");
+
+            GamePackageException duplicateComponent = Assert.Throws<GamePackageException>(
+                () => GameAuthoringService.AddGameObjectComponent(project, "main", "Player", "firstPersonCamera"));
+            Assert.Contains("already has", duplicateComponent.Message, StringComparison.Ordinal);
+
+            GameAuthoringService.RemoveGameObject(project, "main", "Player");
+            using JsonDocument scene = JsonDocument.Parse(File.ReadAllText(Path.Combine(project, "scenes", "main.json")));
+            JsonElement objects = scene.RootElement.GetProperty("objects");
+            Assert.Single(objects.EnumerateArray());
+            Assert.Equal("Sun", objects[0].GetProperty("name").GetString());
+            Assert.Equal(1, GameProjectService.Validate(project).FileCount);
+
+            GamePackageException missingObject = Assert.Throws<GamePackageException>(
+                () => GameAuthoringService.RemoveGameObject(project, "main", "Player"));
+            Assert.Contains("does not contain", missingObject.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteDirectory(project);
+        }
+    }
+
+    [Fact]
     public void SceneValidatorRejectsComponentsThePlayerCannotLoad()
     {
         using var scene = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(
