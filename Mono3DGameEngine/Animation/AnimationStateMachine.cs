@@ -17,10 +17,11 @@ namespace Mono3DGameEngine.Animation
 
         public string CurrentStateName => currentState?.Name;
         public AnimationController Controller { get; private set; }
+        public event Action<string> StateChanged;
 
         public AnimationStateMachine(AnimationController controller)
         {
-            Controller = controller;
+            Controller = controller ?? throw new ArgumentNullException(nameof(controller));
             states = new Dictionary<string, StateNode>();
             transitions = new List<Transition>();
             parameters = new Dictionary<string, object>();
@@ -31,6 +32,13 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public StateNode AddState(string name, string animationStateName)
         {
+            if (string.IsNullOrWhiteSpace(name))
+                throw new ArgumentException("State name cannot be empty.", nameof(name));
+            if (!Controller.HasState(animationStateName))
+                throw new ArgumentException($"Animation state '{animationStateName}' not found", nameof(animationStateName));
+            if (states.ContainsKey(name))
+                throw new ArgumentException($"A state named '{name}' already exists.", nameof(name));
+
             var node = new StateNode(name, animationStateName);
             states[name] = node;
             
@@ -45,8 +53,9 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void SetDefaultState(string stateName)
         {
-            if (states.TryGetValue(stateName, out var state))
-                defaultState = state;
+            if (!states.TryGetValue(stateName, out var state))
+                throw new ArgumentException($"State '{stateName}' not found", nameof(stateName));
+            defaultState = state;
         }
 
         /// <summary>
@@ -54,6 +63,8 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public Transition AddTransition(string fromState, string toState, float transitionTime = 0.2f)
         {
+            if (!float.IsFinite(transitionTime) || transitionTime < 0f)
+                throw new ArgumentOutOfRangeException(nameof(transitionTime), "Transition time must be finite and non-negative.");
             if (!states.ContainsKey(fromState))
                 throw new ArgumentException($"State '{fromState}' not found");
             if (!states.ContainsKey(toState))
@@ -116,7 +127,9 @@ namespace Mono3DGameEngine.Animation
             if (defaultState != null)
             {
                 currentState = defaultState;
+                Controller.GetState(currentState.AnimationStateName).Speed = currentState.Speed;
                 Controller.Play(currentState.AnimationStateName);
+                StateChanged?.Invoke(currentState.Name);
             }
         }
 
@@ -125,7 +138,7 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void Update(float deltaTime)
         {
-            if (currentState == null)
+            if (currentState == null || Controller.IsPaused || Controller.IsStopped)
                 return;
 
             // Check for valid transitions
@@ -138,7 +151,9 @@ namespace Mono3DGameEngine.Animation
                 // Perform transition
                 var nextState = states[validTransition.ToState];
                 currentState = nextState;
+                Controller.GetState(currentState.AnimationStateName).Speed = currentState.Speed;
                 Controller.Play(currentState.AnimationStateName, validTransition.TransitionTime);
+                StateChanged?.Invoke(currentState.Name);
 
                 // Reset trigger if used
                 foreach (var condition in validTransition.Conditions)
@@ -158,11 +173,15 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void ForceState(string stateName, float transitionTime = 0.2f)
         {
-            if (states.TryGetValue(stateName, out var state))
-            {
-                currentState = state;
-                Controller.Play(currentState.AnimationStateName, transitionTime);
-            }
+            if (!states.TryGetValue(stateName, out var state))
+                throw new ArgumentException($"State '{stateName}' not found", nameof(stateName));
+            if (!float.IsFinite(transitionTime) || transitionTime < 0f)
+                throw new ArgumentOutOfRangeException(nameof(transitionTime), "Transition time must be finite and non-negative.");
+
+            currentState = state;
+            Controller.GetState(currentState.AnimationStateName).Speed = currentState.Speed;
+            Controller.Play(currentState.AnimationStateName, transitionTime);
+            StateChanged?.Invoke(currentState.Name);
         }
     }
 
@@ -171,9 +190,20 @@ namespace Mono3DGameEngine.Animation
     /// </summary>
     public class StateNode
     {
+        private float _speed = 1f;
+
         public string Name { get; set; }
         public string AnimationStateName { get; set; }
-        public float Speed { get; set; } = 1f;
+        public float Speed
+        {
+            get => _speed;
+            set
+            {
+                if (!float.IsFinite(value) || value < 0f)
+                    throw new ArgumentOutOfRangeException(nameof(value), "Animation speed must be finite and non-negative.");
+                _speed = value;
+            }
+        }
 
         public StateNode(string name, string animationStateName)
         {

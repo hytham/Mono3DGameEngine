@@ -44,6 +44,17 @@ Welcome to the Mono3DGameEngine documentation! This framework provides everythin
    - Technical details
    - Known limitations
 
+7. **[Human-Readable Engine Documentation](docs/ENGINE_DOCUMENTATION.html)** 📘
+   - Architecture, workflows, systems, plugins, and examples
+
+8. **[Agent API Reference](docs/AGENT_API_REFERENCE.html)** 🤖
+   - Agent-focused HTML API contracts and XML visual-script schema
+
+9. **[AAA_ENGINE_READINESS_CHECKLIST.md](AAA_ENGINE_READINESS_CHECKLIST.md)** ✅
+   - Repository-based status of current engine systems
+   - Remaining production and AAA-readiness work
+   - Suggested implementation order
+
 ## 🎯 Quick Navigation
 
 ### For Beginners

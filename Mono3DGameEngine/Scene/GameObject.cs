@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 
 namespace Mono3DGameEngine.Scene;
 
@@ -14,6 +14,7 @@ public class GameObject
     public string Tag { get; set; }
     public bool IsActive { get; set; } = true;
     public Scene Scene { get; internal set; }
+    public bool IsDestroyed { get; private set; }
     
     public Transform Transform { get; private set; }
     
@@ -30,10 +31,38 @@ public class GameObject
     /// </summary>
     public T AddComponent<T>() where T : Component, new()
     {
+        if (IsDestroyed)
+            throw new InvalidOperationException("Components cannot be added to a destroyed GameObject.");
+
         T component = new T();
         component.GameObject = this;
         _components.Add(component);
-        component.Initialize();
+        try
+        {
+            component.Initialize();
+            if (!_components.Contains(component))
+                throw new InvalidOperationException("The component was detached while it was initializing.");
+        }
+        catch (Exception initializationException)
+        {
+            _components.Remove(component);
+            try
+            {
+                component.DestroyComponent();
+            }
+            catch (Exception cleanupException)
+            {
+                component.GameObject = null;
+                throw new AggregateException(
+                    "Component initialization and cleanup both failed.",
+                    initializationException,
+                    cleanupException);
+            }
+
+            component.GameObject = null;
+            throw;
+        }
+
         return component;
     }
     
@@ -73,15 +102,29 @@ public class GameObject
     /// </summary>
     public void RemoveComponent(Component component)
     {
-        component.Destroy();
-        _components.Remove(component);
+        if (component == null)
+            throw new ArgumentNullException(nameof(component));
+        if (!_components.Remove(component))
+            throw new InvalidOperationException("The component is not attached to this GameObject.");
+
+        try
+        {
+            component.DestroyComponent();
+        }
+        finally
+        {
+            component.GameObject = null;
+        }
     }
     
     public virtual void Update(GameTime gameTime)
     {
-        foreach (var component in _components)
+        if (IsDestroyed || !IsActive)
+            return;
+
+        foreach (Component component in _components.ToArray())
         {
-            if (component.IsEnabled)
+            if (_components.Contains(component) && component.IsEnabled)
             {
                 component.Update(gameTime);
             }
@@ -90,9 +133,12 @@ public class GameObject
     
     public virtual void Draw(GameTime gameTime)
     {
-        foreach (var component in _components)
+        if (IsDestroyed || !IsActive)
+            return;
+
+        foreach (Component component in _components.ToArray())
         {
-            if (component.IsEnabled)
+            if (_components.Contains(component) && component.IsEnabled)
             {
                 component.Draw(gameTime);
             }
@@ -104,11 +150,32 @@ public class GameObject
     /// </summary>
     public void Destroy()
     {
+        if (IsDestroyed)
+            return;
+
+        IsDestroyed = true;
         Scene?.RemoveGameObject(this);
-        foreach (var component in _components)
+        List<Exception> errors = null;
+        foreach (Component component in _components.ToArray())
         {
-            component.Destroy();
+            if (!_components.Remove(component))
+                continue;
+
+            try
+            {
+                component.DestroyComponent();
+            }
+            catch (Exception exception)
+            {
+                (errors ??= new List<Exception>()).Add(exception);
+            }
+            finally
+            {
+                component.GameObject = null;
+            }
         }
-        _components.Clear();
+
+        if (errors != null)
+            throw new AggregateException("One or more components failed to destroy.", errors);
     }
 }

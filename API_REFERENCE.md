@@ -5,7 +5,8 @@
 2. [Scene Management](#scene-management)
 3. [Graphics & Rendering](#graphics--rendering)
 4. [Physics](#physics)
-5. [Utilities](#utilities)
+5. [Jobs](#jobs)
+6. [Utilities](#utilities)
 
 ---
 
@@ -89,6 +90,92 @@ Static class for screen and display information.
 
 ---
 
+## Engine Diagnostics
+
+### EngineLogger and EngineDiagnostics
+**Namespace:** `Mono3DGameEngine.Core`
+
+`EngineDiagnostics` combines `EngineConfiguration` and `EngineLogger`. Logs carry
+UTC timestamp, level, category, message, and optional exception. Add custom
+`IEngineLogSink` implementations for files, telemetry, or in-game consoles.
+`MinimumLevel` filters output and `MaxHistoryEntries` bounds retained history.
+`EngineApiRegistry` validates semantic API ranges and tracks deprecated APIs.
+`CaptureCrash` records exceptions; `ExportHistoryJson` exports structured history;
+`RegisterUnhandledExceptionHandler` installs an AppDomain crash hook.
+`EngineConfiguration.TargetFps` validates 1-240, while `EnvironmentName` identifies
+the deployment environment. `GameBase.Diagnostics` exposes these services.
+
+---
+
+## Render Graph
+
+### RenderGraph
+**Namespace:** `Mono3DGameEngine.Graphics`
+
+The render graph declares typed texture/render-target/depth/buffer resources and
+named passes. Passes declare reads/writes, which drives dependency ordering,
+undeclared-resource validation, duplicate-writer rejection, and cycle detection.
+It also tracks draw calls per pass and frame. `CompileAndExecute` performs the
+compiled pass order; `Compile` validates without executing; `ResetFrame` clears
+per-frame draw-call counters.
+
+The current graph is a CPU scheduling foundation; GPU resource allocation,
+deferred/forward feature tiers, culling, batching, and instancing remain separate.
+
+---
+
+## Entity Component System
+
+### EntityWorld
+**Namespace:** `Mono3DGameEngine.ECS`
+
+`EntityWorld` provides entity IDs with generation guards, generic component storage,
+component removal, stable entity-index queries, and disposal safety. It is an
+in-process data-oriented foundation; it does not yet replace the GameObject/component
+model or provide parallel system scheduling.
+
+```csharp
+using var world = new EntityWorld();
+EntityId entity = world.CreateEntity();
+world.AddComponent(entity, new Position { X = 10f });
+foreach ((EntityId id, Position position) in world.Query<Position>())
+    position.X += 1f;
+world.DestroyEntity(entity);
+```
+
+---
+
+## Jobs
+
+### JobSystem
+**Namespace:** `Mono3DGameEngine.Jobs`
+
+`GameBase.Jobs` provides a fixed worker pool and an explicit main-thread action queue.
+Jobs are scheduled by priority (`High`, `Normal`, `Low`) and return a `JobHandle<T>`
+whose `Task` contains the result or exception. Cancel a handle or pass a
+`CancellationToken`; worker actions must observe the token to stop cooperatively.
+
+Use `PostToMainThread` from background work to enqueue game/graphics mutations.
+`GameBase` drains this queue at the start of each update, and other hosts can call
+`DrainMainThreadQueue` explicitly from the thread that created the system. Exceptions
+from dispatched actions propagate to the drain caller. Disposing `GameBase`'s job
+system during content unload cancels queued/active jobs and joins workers, so long-
+running worker actions must honor cancellation.
+
+**Example:**
+```csharp
+JobHandle<string> load = game.Jobs.Schedule(
+    token => LoadData(token), JobPriority.High, cancellationToken);
+
+_ = load.Task.ContinueWith(task =>
+{
+    if (task.Status == TaskStatus.RanToCompletion)
+        game.Jobs.PostToMainThread(() => ApplyData(task.Result));
+}, TaskScheduler.Default);
+```
+
+---
+
 ## Scene Management
 
 ### SceneManager
@@ -103,6 +190,24 @@ Manages multiple scenes and transitions.
 - `void RegisterScene(string name, Scene scene)` - Register a scene
 - `void LoadScene(string name)` - Load and activate a scene
 - `Scene GetScene(string name)` - Get scene by name
+- `void LoadAdditiveScene(string name)` - Activate a secondary scene
+- `void UnloadAdditiveScene(string name)` - Deactivate a secondary scene
+- `IReadOnlyCollection<Scene> AdditiveScenes` - Active additive scenes
+- `Task<Scene> LoadSceneAsync(string name, Func<CancellationToken, Task<Scene>> loader, CancellationToken)` - Async primary scene streaming
+- `Task<Scene> LoadAdditiveSceneAsync(string name, Func<CancellationToken, Task<Scene>> loader, CancellationToken)` - Async additive scene streaming
+- `Task UnloadAdditiveSceneAsync(string name, CancellationToken, Func<Scene, Task> unloadAction)` - Coordinated additive unload
+
+Registration requires a non-empty unique name and a non-null scene instance;
+registering the same name/instance twice is idempotent, while name collisions
+and registering one instance under multiple names throw. Loading the active
+scene is a no-op. Transitions clear their pending request before invoking
+lifecycle callbacks. If `OnExit` throws, the previous scene's `OnEnter` is
+called to restore it. If the next scene's `OnEnter` throws, the previous scene's
+`OnEnter` is also called to restore it. Callback and restoration failures are
+reported together. Additive scenes receive `OnEnter` when loaded and `OnExit`
+when unloaded; they update and draw alongside the current primary scene. The
+primary scene cannot be loaded additively, and repeated loads/unloads are
+idempotent.
 
 ---
 
@@ -129,6 +234,18 @@ Base class for game scenes.
 - `void Update(GameTime gameTime)` - Update scene logic
 - `void Draw(GameTime gameTime)` - Render scene
 
+**Serialization:**
+- `SceneSerializer.Serialize(Scene scene)` - Serialize a scene to deterministic JSON
+- `SceneSerializer.Deserialize(string json, string sceneName)` - Restore a scene
+- `SceneSerializer.SerializePrefab(GameObject root)` - Create a reusable prefab template
+
+`SceneSerializer.Serialize` writes JSON for scene objects,
+transforms, hierarchy, active state, and supported Runtime components.
+`SceneSerializer.Deserialize` restores the scene and rejects malformed JSON,
+duplicate object names, and unsupported component types. `Prefab` captures a
+GameObject hierarchy and `Instantiate(scene)` creates a fresh hierarchy attached
+to the target scene.
+
 ---
 
 ### GameObject
@@ -141,6 +258,7 @@ Base entity in the game world.
 - `string Tag` - Tag for grouping/finding objects
 - `bool IsActive` - Active state
 - `Scene Scene` - Parent scene
+- `bool IsDestroyed` - Whether destruction has begun/completed
 - `Transform Transform` - Position, rotation, scale
 
 **Methods:**
@@ -149,6 +267,16 @@ Base entity in the game world.
 - `List<T> GetComponents<T>()` - Get all components of type T
 - `void RemoveComponent(Component component)` - Remove component
 - `void Destroy()` - Destroy this GameObject
+
+Components initialize when added. If initialization fails, the component is
+removed, its `Destroy()` cleanup hook is called, and the original initialization
+exception is rethrown (or both failures are reported if cleanup also fails).
+Removal detaches the component even if its cleanup throws. Destroying a
+GameObject is idempotent, detaches it from its scene, cleans up all components,
+and reports component cleanup failures together. Destroyed objects cannot
+receive new components or be added to scenes. Components added during an update
+begin updating on the next frame; components removed before their turn are
+skipped.
 
 ---
 
@@ -307,6 +435,25 @@ Base class for colliders.
 **Properties:**
 - `bool IsTrigger` - Is this a trigger?
 - `Vector3 Center` - Center offset
+- `int Layer` - Collision layer index from 0 through 31 (default: 0)
+- `uint CollisionMask` - Layers this collider accepts (default: all layers)
+
+Two colliders interact only when each collider's mask includes the other's
+layer. A filtered-out pair ends any previously active overlap and emits the
+matching exit event. Raycasts accept a layer mask independently of collider
+collision masks.
+
+**Events:**
+- `CollisionEnter`, `CollisionStay`, `CollisionExit` - Non-trigger overlap lifecycle
+- `TriggerEnter`, `TriggerStay`, `TriggerExit` - Trigger overlap lifecycle
+
+Each event receives the other `Collider`. Register colliders only after adding
+them to a `GameObject`; disabled colliders and inactive game objects stop
+participating in collision checks and receive an exit event for active overlaps.
+
+`PhysicsWorld.Raycast(ray, out hit, maxDistance, layerMask)` filters by the
+collider's `Layer`; the default mask includes every layer. Collision filtering
+is bidirectional: both colliders must accept the other's layer.
 
 **Methods:**
 - `bool Intersects(Collider other)` - Check intersection
@@ -340,6 +487,9 @@ Physics simulation component.
 - `float Mass` - Object mass
 - `float Drag` - Linear drag
 - `float AngularDrag` - Angular drag
+- `float Restitution` - Bounciness from 0 (inelastic) to 1 (elastic)
+- `float StaticFriction` - Static friction coefficient
+- `float DynamicFriction` - Sliding friction coefficient
 - `bool UseGravity` - Apply gravity?
 - `bool IsKinematic` - Is kinematic?
 - `Vector3 Gravity` - Gravity vector
@@ -348,6 +498,13 @@ Physics simulation component.
 - `void AddForce(Vector3 force)` - Apply force
 - `void AddImpulse(Vector3 impulse)` - Apply impulse
 - `void AddTorque(Vector3 torque)` - Apply torque
+
+Forces and torques accumulate until the next enabled, non-kinematic update and
+are integrated using elapsed seconds. Impulses change velocity immediately.
+Mass must be positive; drag must be non-negative; restitution must be in [0, 1].
+Friction coefficients must be finite and non-negative. Colliders without a
+rigidbody use default friction coefficients of 0.6 (static) and 0.4 (dynamic).
+When two bodies collide, the solver uses the greater restitution value.
 
 **Example:**
 ```csharp
@@ -365,8 +522,94 @@ Manages physics simulation and collisions.
 **Methods:**
 - `void RegisterCollider(Collider collider)` - Register collider
 - `void UnregisterCollider(Collider collider)` - Unregister collider
+- `int Step(float deltaTime)` - Advance physics using fixed substeps
 - `void CheckCollisions()` - Check all collisions
-- `bool Raycast(Ray ray, out RaycastHit hit, float maxDistance)` - Cast ray
+- `bool Raycast(Ray ray, out RaycastHit hit, float maxDistance, uint layerMask)` - Cast ray against selected layers
+- `bool SphereCast(Vector3 origin, float radius, Vector3 direction, out RaycastHit hit, float maxDistance, uint layerMask)` - Sweep a sphere
+- `bool BoxCast(BoundingBox box, Vector3 direction, out RaycastHit hit, float maxDistance, uint layerMask)` - Sweep an axis-aligned box
+- `List<Collider> OverlapSphere(BoundingSphere sphere, uint layerMask)` - Query colliders intersecting a sphere
+- `List<Collider> OverlapBox(BoundingBox box, uint layerMask)` - Query colliders intersecting a box
+
+`FixedTimeStep` defaults to 1/60 second, and `MaxSubsteps` defaults to 8.
+Collision checks use a fixed-size uniform 3D grid to generate candidate pairs;
+candidate bounds that share cells are narrowed using existing collider bounds,
+events, and collision-mask rules. `InterpolationAlpha`
+reports the remaining accumulator fraction. Each registered active collider's
+rigidbody is integrated once per substep, even when it has multiple colliders.
+Collision layers range from 0 to 31. Collider masks default to all layers and
+filter contacts bidirectionally; raycast and overlap-query masks default to all
+layers. Overlap queries return registered, active colliders in registration
+order; sphere colliders use their world bounding sphere and box colliders use
+their world axis-aligned bounding box. Queries do not apply pairwise collision
+masks. Detached and destroyed game objects are excluded from simulation and
+queries.
+
+Raycasts use sphere bounds for sphere colliders and return the closest hit's
+surface normal in `RaycastHit.Normal`. SphereCast and BoxCast return the closest
+layer-filtered AABB/sphere sweep hit; BoxCast currently supports axis-aligned
+boxes and does not account for swept angular rotation. Non-trigger box and sphere overlaps also
+receive basic penetration correction and normal-velocity impulses when at least
+one collider has a non-kinematic `Rigidbody`; a basic tangential friction impulse
+is also applied. This is not a full rigid-body solver: angular collision
+impulses, continuous collision detection, and oriented-box contacts are not
+supported, and box contacts use axis-aligned bounds.
+
+---
+
+## Animation
+
+### AnimationClip and BoneAnimation
+An `AnimationClip` stores per-bone position, rotation, and scale keyframes.
+Keyframes are sampled in time order; missing channels preserve the skeleton's
+bind-pose component when sampled through an `Animator`.
+
+### AnimationController and AnimationStateMachine
+`AnimationController` manages named clips and playable states, including
+looping, playback speed, completion events, and crossfades. An
+`AnimationStateMachine` can select states using parameters and transition
+conditions; its `StateChanged` event reports the selected state.
+
+### Skeleton and Animator
+`Skeleton` stores a parent-before-child bone hierarchy, local bind transforms,
+inverse bind transforms, and the final skinning matrices. `Animator.SetSkeleton`
+assigns a clone, and `Animator.Play` starts a named animation state. Bone
+attachments follow the animated bone during the animator's late update.
+
+### AnimationBlender
+Animation layers are composited in insertion order. Layers support per-bone
+masks and override, additive (relative to the supplied reference/bind pose),
+and multiplicative composition. With `Animator.UseBlender` enabled, the active
+controller pose is the base pose and active layers are applied over it.
+
+---
+
+## Visual Scripting, Generation, and Media Plugins
+
+### VisualScriptXml and VisualScriptComponent
+- `VisualScriptXml.Load(string xml)` - Load a human-readable XML graph.
+- `VisualScriptXml.LoadFile(string path)` - Load and validate an XML graph file.
+- `VisualScriptXml.Save(VisualScript script)` - Serialize a graph to XML.
+- `VisualScriptComponent.LoadXml(string xml)` / `LoadXmlFile(string path)` - Attach a graph to a GameObject.
+- `VisualScriptComponent.Reload()` - Reload the source file.
+
+Use `docs/visual-script.xsd` and `docs/examples/agent-visual-script.xml` as agent authoring contracts.
+
+### MarketplacePlugin
+- `SearchAsync(provider, query, limit, cancellationToken)` - Search registered open-asset providers.
+- `DownloadAssetAsync(asset, destinationDirectory, cancellationToken, verifyLicense)` - Download and write a license sidecar.
+- Built-in providers: Poly Haven, Kenney, and OpenGameArt discovery.
+
+### ComfyUI Plugins
+- `ComfyImageGenerationPlugin.GenerateImageAsync(workflow, cancellationToken, clientId)`
+- `ComfyMaterialGenerationPlugin.GenerateTextureAsync/GenerateAndWriteAsync(...)`
+- `ComfyObjectGenerationPlugin.GenerateObjectAsync/GenerateAndWriteAsync(...)`
+
+Set shared data key `ComfyUIServerUrl` to the ComfyUI server URL. Generation submits ComfyUI workflow JSON, polls history, and downloads outputs.
+
+### StreamedVideoPlayerPlugin
+- `LoadSource(VideoSource source)` - Register a local, HTTP, HLS/DASH, or live RTSP/HTTP source.
+- `Play(sourceId)`, `Pause()`, `Resume()`, `Stop()` - Playback controls.
+- `SetVolume(int)`, `Seek(long milliseconds)`, `TakeSnapshot(...)` - Volume, position, and frame snapshot controls.
 
 ---
 

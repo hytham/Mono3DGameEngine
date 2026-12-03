@@ -18,19 +18,32 @@ namespace Mono3DGameEngine.Animation
 
         public bool UseStateMachine { get; set; } = false;
         public bool UseBlender { get; set; } = false;
-        public float Speed { get; set; } = 1f;
-
         private Dictionary<string, BoneTransform> currentPose;
         private Matrix[] boneMatrices;
+        private readonly List<(string BoneName, GameObject Object)> boneAttachments = new List<(string, GameObject)>();
+        private float _speed = 1f;
+        private bool _hasStarted;
 
         public event Action<string> OnAnimationStarted;
         public event Action<string> OnAnimationComplete;
+
+        public float Speed
+        {
+            get => _speed;
+            set
+            {
+                if (!float.IsFinite(value) || value < 0f)
+                    throw new ArgumentOutOfRangeException(nameof(value), "Animation speed must be finite and non-negative.");
+                _speed = value;
+            }
+        }
 
         public Animator()
         {
             Controller = new AnimationController();
             Blender = new AnimationBlender();
             currentPose = new Dictionary<string, BoneTransform>();
+            Controller.AnimationCompleted += state => OnAnimationComplete?.Invoke(state.Name);
         }
 
         /// <summary>
@@ -41,8 +54,11 @@ namespace Mono3DGameEngine.Animation
             Skeleton = skeleton?.Clone();
             if (Skeleton != null)
             {
-                boneMatrices = new Matrix[Skeleton.BoneCount];
+                Skeleton.ResetToBindPose();
+                boneMatrices = Skeleton.GetFinalTransforms();
             }
+            else
+                boneMatrices = null;
         }
 
         /// <summary>
@@ -51,6 +67,7 @@ namespace Mono3DGameEngine.Animation
         public AnimationStateMachine CreateStateMachine()
         {
             StateMachine = new AnimationStateMachine(Controller);
+            StateMachine.StateChanged += stateName => OnAnimationStarted?.Invoke(stateName);
             UseStateMachine = true;
             return StateMachine;
         }
@@ -77,6 +94,9 @@ namespace Mono3DGameEngine.Animation
         public void Stop()
         {
             Controller.Stop();
+            Skeleton?.ResetToBindPose();
+            if (Skeleton != null)
+                boneMatrices = Skeleton.GetFinalTransforms();
         }
 
         /// <summary>
@@ -175,38 +195,30 @@ namespace Mono3DGameEngine.Animation
         public void AttachToBone(string boneName, GameObject obj)
         {
             if (Skeleton == null)
-                return;
+                throw new InvalidOperationException("A skeleton must be assigned before attaching an object to a bone.");
+            if (obj == null)
+                throw new ArgumentNullException(nameof(obj));
+            if (GameObject == null)
+                throw new InvalidOperationException("Animator must be attached to a GameObject before attaching bone objects.");
+            if (Skeleton.GetBone(boneName) == null)
+                throw new ArgumentException($"Bone '{boneName}' was not found in the skeleton.", nameof(boneName));
+            if (ReferenceEquals(obj, GameObject))
+                throw new ArgumentException("Animator cannot attach its own GameObject to a bone.", nameof(obj));
 
-            // Store the bone attachment info
-            var bone = Skeleton.GetBone(boneName);
-            if (bone != null)
-            {
-                obj.Transform.SetParent(GameObject.Transform);
-                // The object will be updated in LateUpdate to follow the bone
-            }
+            obj.Transform.SetParent(GameObject.Transform);
+            boneAttachments.RemoveAll(attachment => ReferenceEquals(attachment.Object, obj));
+            boneAttachments.Add((boneName, obj));
         }
 
         public void Start()
         {
+            if (_hasStarted)
+                return;
+            _hasStarted = true;
+
             if (UseStateMachine && StateMachine != null)
             {
                 StateMachine.Start();
-            }
-
-            // Subscribe to animation complete events
-            if (Controller != null)
-            {
-                var states = typeof(AnimationController)
-                    .GetField("states", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
-                    ?.GetValue(Controller) as Dictionary<string, AnimationState>;
-
-                if (states != null)
-                {
-                    foreach (var state in states.Values)
-                    {
-                        state.OnAnimationComplete += () => OnAnimationComplete?.Invoke(state.Name);
-                    }
-                }
             }
         }
 
@@ -217,7 +229,11 @@ namespace Mono3DGameEngine.Animation
             if (Skeleton == null)
                 return;
 
+            if (!float.IsFinite(Speed))
+                throw new InvalidOperationException("Animator speed must be finite.");
             float deltaTime = (float)gameTime.ElapsedGameTime.TotalSeconds * Speed;
+            if (!float.IsFinite(deltaTime) || deltaTime < 0f)
+                throw new ArgumentOutOfRangeException(nameof(gameTime), "Elapsed time must be finite and non-negative.");
 
             if (UseStateMachine && StateMachine != null)
             {
@@ -228,15 +244,10 @@ namespace Mono3DGameEngine.Animation
                 Controller.Update(deltaTime);
             }
 
-            // Sample the current animation
+            IReadOnlyDictionary<string, BoneTransform> bindPose = GetBindPose();
+            currentPose = Controller.Sample(bindPose);
             if (UseBlender)
-            {
-                currentPose = Blender.BlendLayers();
-            }
-            else
-            {
-                currentPose = Controller.Sample();
-            }
+                currentPose = Blender.BlendLayers(currentPose, bindPose);
 
             // Apply the pose to the skeleton
             if (currentPose.Count > 0)
@@ -244,12 +255,28 @@ namespace Mono3DGameEngine.Animation
                 Skeleton.UpdateWithAnimation(currentPose);
                 boneMatrices = Skeleton.GetFinalTransforms();
             }
+            else
+            {
+                Skeleton.ResetToBindPose();
+                boneMatrices = Skeleton.GetFinalTransforms();
+            }
+
+            LateUpdate(gameTime);
         }
 
         public void LateUpdate(GameTime gameTime)
         {
-            // Update any objects attached to bones
-            // This would need to be implemented with a bone attachment system
+            if (Skeleton == null)
+                return;
+
+            foreach ((string boneName, GameObject attachedObject) in boneAttachments)
+            {
+                Matrix boneTransform = Skeleton.GetBoneWorldTransform(boneName);
+                boneTransform.Decompose(out Vector3 scale, out Quaternion rotation, out Vector3 position);
+                attachedObject.Transform.Position = position;
+                attachedObject.Transform.Rotation = rotation;
+                attachedObject.Transform.Scale = scale;
+            }
         }
 
         /// <summary>
@@ -273,7 +300,26 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void SetSpeed(float speed)
         {
-            Speed = Math.Max(0f, speed);
+            Speed = speed;
+        }
+
+        private IReadOnlyDictionary<string, BoneTransform> GetBindPose()
+        {
+            var pose = new Dictionary<string, BoneTransform>();
+            foreach (Bone bone in Skeleton.GetBones())
+            {
+                if (!bone.BindLocalTransform.Decompose(out Vector3 scale, out Quaternion rotation, out Vector3 position))
+                    throw new InvalidOperationException($"Bind transform for bone '{bone.Name}' cannot be decomposed.");
+
+                pose.Add(bone.Name, new BoneTransform
+                {
+                    Position = position,
+                    Rotation = rotation,
+                    Scale = scale
+                });
+            }
+
+            return pose;
         }
     }
 

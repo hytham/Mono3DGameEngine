@@ -256,8 +256,6 @@ public static class GameAuthoringService
             throw new GamePackageException($"Target '{target}' is not supported. Available targets: desktop.");
 
         GameProject project = GameProjectService.LoadAndValidate(projectDirectory);
-        if (project.Files.Any(file => file.Kind == GamePackageFileKinds.Script))
-            throw new GamePackageException("The desktop Player cannot execute Lua scripts; remove scripts or use pack to create a non-runnable content archive.");
 
         foreach (GameProjectFile file in project.Files.Where(file => file.Kind == GamePackageFileKinds.Content))
         {

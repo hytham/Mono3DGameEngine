@@ -37,27 +37,59 @@ public abstract class GeometricPrimitive : IDisposable
     
     public static GeometricPrimitive CreateCube(GraphicsDevice graphicsDevice, float size = 1.0f)
     {
+        ValidateGraphicsDevice(graphicsDevice);
+        ValidateDimension(size, nameof(size));
         return new CubePrimitive(graphicsDevice, size);
     }
     
     public static GeometricPrimitive CreateSphere(GraphicsDevice graphicsDevice, float radius = 1.0f, int tessellation = 16)
     {
+        ValidateGraphicsDevice(graphicsDevice);
+        ValidateDimension(radius, nameof(radius));
+        if (tessellation < 3 || ((long)tessellation + 1) * (2L * tessellation + 1) > ushort.MaxValue + 1L)
+            throw new ArgumentOutOfRangeException(nameof(tessellation), "Tessellation must be at least 3 and fit in a 16-bit index buffer.");
         return new SpherePrimitive(graphicsDevice, radius, tessellation);
     }
     
     public static GeometricPrimitive CreateCylinder(GraphicsDevice graphicsDevice, float height = 2.0f, float radius = 1.0f, int tessellation = 32)
     {
+        ValidateDimensions(graphicsDevice, height, radius, tessellation);
         return new CylinderPrimitive(graphicsDevice, height, radius, tessellation);
     }
     
     public static GeometricPrimitive CreateCone(GraphicsDevice graphicsDevice, float height = 2.0f, float radius = 1.0f, int tessellation = 32)
     {
+        ValidateDimensions(graphicsDevice, height, radius, tessellation);
         return new ConePrimitive(graphicsDevice, height, radius, tessellation);
     }
     
     public static GeometricPrimitive CreatePlane(GraphicsDevice graphicsDevice, float width = 10.0f, float depth = 10.0f)
     {
+        ValidateGraphicsDevice(graphicsDevice);
+        ValidateDimension(width, nameof(width));
+        ValidateDimension(depth, nameof(depth));
         return new PlanePrimitive(graphicsDevice, width, depth);
+    }
+
+    private static void ValidateDimensions(GraphicsDevice graphicsDevice, float height, float radius, int tessellation)
+    {
+        ValidateGraphicsDevice(graphicsDevice);
+        ValidateDimension(height, nameof(height));
+        ValidateDimension(radius, nameof(radius));
+        if (tessellation < 3 || tessellation > 16382)
+            throw new ArgumentOutOfRangeException(nameof(tessellation), "Tessellation must be between 3 and 16382.");
+    }
+
+    private static void ValidateGraphicsDevice(GraphicsDevice graphicsDevice)
+    {
+        if (graphicsDevice == null)
+            throw new ArgumentNullException(nameof(graphicsDevice));
+    }
+
+    private static void ValidateDimension(float value, string parameterName)
+    {
+        if (!float.IsFinite(value) || value <= 0f)
+            throw new ArgumentOutOfRangeException(parameterName, "Dimensions must be finite and greater than zero.");
     }
 }
 
@@ -195,15 +227,84 @@ internal class SpherePrimitive : GeometricPrimitive
     }
 }
 
-// Simplified Cylinder, Cone, and Plane for brevity
 internal class CylinderPrimitive : GeometricPrimitive
 {
     public CylinderPrimitive(GraphicsDevice graphicsDevice, float height, float radius, int tessellation)
     {
         _graphicsDevice = graphicsDevice;
-        _vertexBuffer = new VertexBuffer(graphicsDevice, typeof(VertexPositionNormalTexture), 6, BufferUsage.WriteOnly);
-        _indexBuffer = new IndexBuffer(graphicsDevice, IndexElementSize.SixteenBits, 6, BufferUsage.WriteOnly);
-        _primitiveCount = 2;
+
+        float halfHeight = height / 2f;
+        var vertices = new System.Collections.Generic.List<VertexPositionNormalTexture>(4 * tessellation + 6);
+        var indices = new System.Collections.Generic.List<ushort>(12 * tessellation);
+
+        for (int i = 0; i <= tessellation; i++)
+        {
+            float angle = i * MathHelper.TwoPi / tessellation;
+            float x = (float)Math.Sin(angle);
+            float z = (float)Math.Cos(angle);
+            Vector3 normal = new Vector3(x, 0f, z);
+            float u = (float)i / tessellation;
+
+            vertices.Add(new VertexPositionNormalTexture(
+                new Vector3(x * radius, -halfHeight, z * radius), normal, new Vector2(u, 1f)));
+            vertices.Add(new VertexPositionNormalTexture(
+                new Vector3(x * radius, halfHeight, z * radius), normal, new Vector2(u, 0f)));
+        }
+
+        for (int i = 0; i < tessellation; i++)
+        {
+            int bottom = i * 2;
+            int nextBottom = bottom + 2;
+            indices.Add((ushort)bottom);
+            indices.Add((ushort)nextBottom);
+            indices.Add((ushort)(bottom + 1));
+            indices.Add((ushort)nextBottom);
+            indices.Add((ushort)(nextBottom + 1));
+            indices.Add((ushort)(bottom + 1));
+        }
+
+        AddCap(vertices, indices, tessellation, radius, -halfHeight, false);
+        AddCap(vertices, indices, tessellation, radius, halfHeight, true);
+
+        _vertexBuffer = new VertexBuffer(graphicsDevice, typeof(VertexPositionNormalTexture), vertices.Count, BufferUsage.WriteOnly);
+        _vertexBuffer.SetData(vertices.ToArray());
+        _indexBuffer = new IndexBuffer(graphicsDevice, IndexElementSize.SixteenBits, indices.Count, BufferUsage.WriteOnly);
+        _indexBuffer.SetData(indices.ToArray());
+        _primitiveCount = indices.Count / 3;
+    }
+
+    private static void AddCap(
+        System.Collections.Generic.List<VertexPositionNormalTexture> vertices,
+        System.Collections.Generic.List<ushort> indices,
+        int tessellation,
+        float radius,
+        float y,
+        bool top)
+    {
+        ushort centerIndex = (ushort)vertices.Count;
+        Vector3 normal = top ? Vector3.Up : Vector3.Down;
+        vertices.Add(new VertexPositionNormalTexture(Vector3.Up * y, normal, new Vector2(0.5f, 0.5f)));
+        ushort rimStart = (ushort)vertices.Count;
+
+        for (int i = 0; i <= tessellation; i++)
+        {
+            float angle = i * MathHelper.TwoPi / tessellation;
+            float x = (float)Math.Sin(angle);
+            float z = (float)Math.Cos(angle);
+            vertices.Add(new VertexPositionNormalTexture(
+                new Vector3(x * radius, y, z * radius),
+                normal,
+                new Vector2(0.5f + x * 0.5f, 0.5f - z * 0.5f)));
+        }
+
+        for (int i = 0; i < tessellation; i++)
+        {
+            ushort current = (ushort)(rimStart + i);
+            ushort next = (ushort)(rimStart + i + 1);
+            indices.Add(centerIndex);
+            indices.Add(top ? current : next);
+            indices.Add(top ? next : current);
+        }
     }
 }
 
@@ -212,9 +313,62 @@ internal class ConePrimitive : GeometricPrimitive
     public ConePrimitive(GraphicsDevice graphicsDevice, float height, float radius, int tessellation)
     {
         _graphicsDevice = graphicsDevice;
-        _vertexBuffer = new VertexBuffer(graphicsDevice, typeof(VertexPositionNormalTexture), 6, BufferUsage.WriteOnly);
-        _indexBuffer = new IndexBuffer(graphicsDevice, IndexElementSize.SixteenBits, 6, BufferUsage.WriteOnly);
-        _primitiveCount = 2;
+
+        float halfHeight = height / 2f;
+        var vertices = new System.Collections.Generic.List<VertexPositionNormalTexture>(3 * tessellation + 2);
+        var indices = new System.Collections.Generic.List<ushort>(6 * tessellation);
+        float normalY = radius / (float)Math.Sqrt(height * height + radius * radius);
+        float normalRadius = height / (float)Math.Sqrt(height * height + radius * radius);
+
+        for (int i = 0; i < tessellation; i++)
+        {
+            float angle = i * MathHelper.TwoPi / tessellation;
+            float nextAngle = (i + 1) * MathHelper.TwoPi / tessellation;
+            float middleAngle = (angle + nextAngle) / 2f;
+            float x = (float)Math.Sin(angle);
+            float z = (float)Math.Cos(angle);
+            float nextX = (float)Math.Sin(nextAngle);
+            float nextZ = (float)Math.Cos(nextAngle);
+            Vector3 normal = new Vector3(
+                (float)Math.Sin(middleAngle) * normalRadius,
+                normalY,
+                (float)Math.Cos(middleAngle) * normalRadius);
+
+            ushort first = (ushort)vertices.Count;
+            vertices.Add(new VertexPositionNormalTexture(new Vector3(x * radius, -halfHeight, z * radius), normal, new Vector2((float)i / tessellation, 1f)));
+            vertices.Add(new VertexPositionNormalTexture(new Vector3(nextX * radius, -halfHeight, nextZ * radius), normal, new Vector2((float)(i + 1) / tessellation, 1f)));
+            vertices.Add(new VertexPositionNormalTexture(new Vector3(0f, halfHeight, 0f), normal, new Vector2(((float)i + 0.5f) / tessellation, 0f)));
+            indices.Add(first);
+            indices.Add((ushort)(first + 1));
+            indices.Add((ushort)(first + 2));
+        }
+
+        ushort centerIndex = (ushort)vertices.Count;
+        ushort rimStart = (ushort)(centerIndex + 1);
+        vertices.Add(new VertexPositionNormalTexture(new Vector3(0f, -halfHeight, 0f), Vector3.Down, new Vector2(0.5f, 0.5f)));
+        for (int i = 0; i <= tessellation; i++)
+        {
+            float angle = i * MathHelper.TwoPi / tessellation;
+            float x = (float)Math.Sin(angle);
+            float z = (float)Math.Cos(angle);
+            vertices.Add(new VertexPositionNormalTexture(
+                new Vector3(x * radius, -halfHeight, z * radius),
+                Vector3.Down,
+                new Vector2(0.5f + x * 0.5f, 0.5f - z * 0.5f)));
+        }
+
+        for (int i = 0; i < tessellation; i++)
+        {
+            indices.Add(centerIndex);
+            indices.Add((ushort)(rimStart + i + 1));
+            indices.Add((ushort)(rimStart + i));
+        }
+
+        _vertexBuffer = new VertexBuffer(graphicsDevice, typeof(VertexPositionNormalTexture), vertices.Count, BufferUsage.WriteOnly);
+        _vertexBuffer.SetData(vertices.ToArray());
+        _indexBuffer = new IndexBuffer(graphicsDevice, IndexElementSize.SixteenBits, indices.Count, BufferUsage.WriteOnly);
+        _indexBuffer.SetData(indices.ToArray());
+        _primitiveCount = indices.Count / 3;
     }
 }
 

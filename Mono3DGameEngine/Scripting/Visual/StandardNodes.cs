@@ -324,7 +324,9 @@ namespace Mono3DGameEngine.Scripting.Visual
     {
         public string VariableName { get; set; }
 
-        public SetVariableNode(string variableName = "Variable") : base($"Set {variableName}")
+        public SetVariableNode() : this("Variable") { }
+
+        public SetVariableNode(string variableName) : base($"Set {variableName}")
         {
             VariableName = variableName;
             AddExecutionInput("In");

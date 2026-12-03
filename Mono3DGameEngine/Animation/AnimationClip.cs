@@ -10,10 +10,28 @@ namespace Mono3DGameEngine.Animation
     /// </summary>
     public class AnimationClip
     {
-        public string Name { get; set; }
+        private string _name;
+        private float _frameRate = 30f;
+
+        public string Name
+        {
+            get => _name;
+            set => _name = string.IsNullOrWhiteSpace(value)
+                ? throw new ArgumentException("Animation clip name cannot be empty.", nameof(value))
+                : value;
+        }
         public float Duration { get; private set; }
         public bool IsLooping { get; set; }
-        public float FrameRate { get; set; } = 30f;
+        public float FrameRate
+        {
+            get => _frameRate;
+            set
+            {
+                if (!float.IsFinite(value) || value <= 0f)
+                    throw new ArgumentOutOfRangeException(nameof(value), "Frame rate must be finite and greater than zero.");
+                _frameRate = value;
+            }
+        }
         
         private Dictionary<string, BoneAnimation> boneAnimations;
 
@@ -29,6 +47,11 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void AddBoneAnimation(string boneName, BoneAnimation animation)
         {
+            if (string.IsNullOrWhiteSpace(boneName))
+                throw new ArgumentException("Bone name cannot be empty.", nameof(boneName));
+            if (animation == null)
+                throw new ArgumentNullException(nameof(animation));
+
             boneAnimations[boneName] = animation;
             UpdateDuration();
         }
@@ -51,7 +74,7 @@ namespace Mono3DGameEngine.Animation
 
         private void UpdateDuration()
         {
-            Duration = boneAnimations.Values.Max(a => a.GetDuration());
+            Duration = boneAnimations.Count == 0 ? 0f : boneAnimations.Values.Max(a => a.GetDuration());
         }
 
         /// <summary>
@@ -59,17 +82,34 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public Dictionary<string, BoneTransform> Sample(float time)
         {
+            return Sample(time, null);
+        }
+
+        public Dictionary<string, BoneTransform> Sample(
+            float time,
+            IReadOnlyDictionary<string, BoneTransform> defaultPose)
+        {
+            if (!float.IsFinite(time))
+                throw new ArgumentOutOfRangeException(nameof(time), "Sample time must be finite.");
+
             var result = new Dictionary<string, BoneTransform>();
-            
-            // Handle looping
-            if (IsLooping && time > Duration)
-                time = time % Duration;
-            else if (time > Duration)
-                time = Duration;
+            if (time < 0f)
+                time = 0f;
+
+            if (Duration > 0f)
+            {
+                if (IsLooping && time >= Duration)
+                    time %= Duration;
+                else if (time > Duration)
+                    time = Duration;
+            }
 
             foreach (var kvp in boneAnimations)
             {
-                result[kvp.Key] = kvp.Value.Sample(time);
+                BoneTransform defaultTransform = defaultPose != null && defaultPose.TryGetValue(kvp.Key, out BoneTransform pose)
+                    ? pose
+                    : BoneTransform.Identity;
+                result[kvp.Key] = kvp.Value.Sample(time, defaultTransform);
             }
 
             return result;
@@ -94,20 +134,40 @@ namespace Mono3DGameEngine.Animation
 
         public void AddPositionKeyframe(float time, Vector3 position)
         {
-            positionKeyframes.Add(new Keyframe<Vector3>(time, position));
-            positionKeyframes = positionKeyframes.OrderBy(k => k.Time).ToList();
+            ValidateTime(time);
+            AddKeyframe(positionKeyframes, new Keyframe<Vector3>(time, position));
         }
 
         public void AddRotationKeyframe(float time, Quaternion rotation)
         {
-            rotationKeyframes.Add(new Keyframe<Quaternion>(time, rotation));
-            rotationKeyframes = rotationKeyframes.OrderBy(k => k.Time).ToList();
+            ValidateTime(time);
+            float lengthSquared = rotation.LengthSquared();
+            if (!float.IsFinite(lengthSquared) || lengthSquared <= 0f)
+                throw new ArgumentOutOfRangeException(nameof(rotation), "Rotation must be a finite, non-zero quaternion.");
+            AddKeyframe(rotationKeyframes, new Keyframe<Quaternion>(time, Quaternion.Normalize(rotation)));
         }
 
         public void AddScaleKeyframe(float time, Vector3 scale)
         {
-            scaleKeyframes.Add(new Keyframe<Vector3>(time, scale));
-            scaleKeyframes = scaleKeyframes.OrderBy(k => k.Time).ToList();
+            ValidateTime(time);
+            AddKeyframe(scaleKeyframes, new Keyframe<Vector3>(time, scale));
+        }
+
+        private static void ValidateTime(float time)
+        {
+            if (!float.IsFinite(time) || time < 0f)
+                throw new ArgumentOutOfRangeException(nameof(time), "Keyframe time must be finite and non-negative.");
+        }
+
+        private static void AddKeyframe<T>(List<Keyframe<T>> keyframes, Keyframe<T> keyframe)
+        {
+            int index = keyframes.FindIndex(existing => existing.Time >= keyframe.Time);
+            if (index >= 0 && keyframes[index].Time == keyframe.Time)
+                keyframes[index] = keyframe;
+            else if (index >= 0)
+                keyframes.Insert(index, keyframe);
+            else
+                keyframes.Add(keyframe);
         }
 
         public float GetDuration()
@@ -124,11 +184,16 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public BoneTransform Sample(float time)
         {
-            var transform = new BoneTransform();
-            
-            transform.Position = SampleVector3(positionKeyframes, time, Vector3.Zero);
-            transform.Rotation = SampleQuaternion(rotationKeyframes, time, Quaternion.Identity);
-            transform.Scale = SampleVector3(scaleKeyframes, time, Vector3.One);
+            return Sample(time, BoneTransform.Identity);
+        }
+
+        public BoneTransform Sample(float time, BoneTransform defaultTransform)
+        {
+            BoneTransform transform = defaultTransform;
+
+            transform.Position = SampleVector3(positionKeyframes, time, defaultTransform.Position);
+            transform.Rotation = SampleQuaternion(rotationKeyframes, time, defaultTransform.Rotation);
+            transform.Scale = SampleVector3(scaleKeyframes, time, defaultTransform.Scale);
 
             return transform;
         }
@@ -225,6 +290,7 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public static BoneTransform Blend(BoneTransform a, BoneTransform b, float weight)
         {
+            weight = MathHelper.Clamp(weight, 0f, 1f);
             return new BoneTransform
             {
                 Position = Vector3.Lerp(a.Position, b.Position, weight),

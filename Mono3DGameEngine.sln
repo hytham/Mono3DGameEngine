@@ -1,7 +1,7 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 18
-VisualStudioVersion = 18.12.12412.261 stable
+VisualStudioVersion = 18.12.12412.261
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Mono3DGameEngine", "Mono3DGameEngine", "{14CEF5CE-826D-041D-52C0-8BB813791C82}"
 EndProject
@@ -18,6 +18,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mono3DGameEngine.GamePackage.Cli", "Mono3DGameEngine.GamePackage.Cli\Mono3DGameEngine.GamePackage.Cli.csproj", "{73572DA5-6D52-4E41-8029-BF151C20AF0C}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mono3DGameEngine.GameStudio.Core", "Mono3DGameEngine.GameStudio.Core\Mono3DGameEngine.GameStudio.Core.csproj", "{F18777A9-3EF8-6CBE-AD2D-BD25BD7279D2}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mono3DGameEngine.Examples", "Mono3DGameEngine.Examples\Mono3DGameEngine.Examples.csproj", "{659F1FCE-0A93-4F85-894D-CECDD20AE59C}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -113,11 +115,26 @@ Global
 		{F18777A9-3EF8-6CBE-AD2D-BD25BD7279D2}.Release|x64.Build.0 = Release|Any CPU
 		{F18777A9-3EF8-6CBE-AD2D-BD25BD7279D2}.Release|x86.ActiveCfg = Release|Any CPU
 		{F18777A9-3EF8-6CBE-AD2D-BD25BD7279D2}.Release|x86.Build.0 = Release|Any CPU
+		{659F1FCE-0A93-4F85-894D-CECDD20AE59C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{659F1FCE-0A93-4F85-894D-CECDD20AE59C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{659F1FCE-0A93-4F85-894D-CECDD20AE59C}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{659F1FCE-0A93-4F85-894D-CECDD20AE59C}.Debug|x64.Build.0 = Debug|Any CPU
+		{659F1FCE-0A93-4F85-894D-CECDD20AE59C}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{659F1FCE-0A93-4F85-894D-CECDD20AE59C}.Debug|x86.Build.0 = Debug|Any CPU
+		{659F1FCE-0A93-4F85-894D-CECDD20AE59C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{659F1FCE-0A93-4F85-894D-CECDD20AE59C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{659F1FCE-0A93-4F85-894D-CECDD20AE59C}.Release|x64.ActiveCfg = Release|Any CPU
+		{659F1FCE-0A93-4F85-894D-CECDD20AE59C}.Release|x64.Build.0 = Release|Any CPU
+		{659F1FCE-0A93-4F85-894D-CECDD20AE59C}.Release|x86.ActiveCfg = Release|Any CPU
+		{659F1FCE-0A93-4F85-894D-CECDD20AE59C}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{4644BF6E-910D-4E75-8654-41078FA28874} = {14CEF5CE-826D-041D-52C0-8BB813791C82}
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {B01B2C22-8E0B-47EF-8398-F4C06332CAD8}
 	EndGlobalSection
 EndGlobal

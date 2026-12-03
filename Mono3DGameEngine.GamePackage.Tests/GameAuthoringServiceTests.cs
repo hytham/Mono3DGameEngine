@@ -179,9 +179,10 @@ public sealed class GameAuthoringServiceTests
 
             Assert.Throws<GamePackageException>(() => GameAuthoringService.Build(project, "browser", output));
             GameAuthoringService.CreateScript(project, "logic.lua");
-            GamePackageException exception = Assert.Throws<GamePackageException>(
-                () => GameAuthoringService.Build(project, "desktop", output));
-            Assert.Contains("cannot execute Lua", exception.Message, StringComparison.Ordinal);
+            string scriptBuild = GameAuthoringService.Build(project, "desktop", output);
+            using (FileStream stream = File.OpenRead(scriptBuild))
+            using (GamePackageReader package = GamePackageReader.Open(stream))
+                Assert.Contains(package.Manifest.Files, file => file.Kind == GamePackageFileKinds.Script);
         }
         finally
         {

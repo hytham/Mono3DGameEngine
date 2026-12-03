@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 
 namespace Mono3DGameEngine.Scene;
@@ -14,6 +15,7 @@ public class Transform
     private Vector3 _scale = Vector3.One;
     private Matrix _worldMatrix = Matrix.Identity;
     private bool _isDirty = true;
+    private readonly List<Transform> _children = new List<Transform>();
     
     public Transform Parent { get; private set; }
     public GameObject GameObject => _gameObject;
@@ -24,7 +26,7 @@ public class Transform
         set
         {
             _position = value;
-            _isDirty = true;
+            MarkDirty();
         }
     }
     
@@ -34,7 +36,7 @@ public class Transform
         set
         {
             _rotation = value;
-            _isDirty = true;
+            MarkDirty();
         }
     }
     
@@ -44,7 +46,7 @@ public class Transform
         set
         {
             _scale = value;
-            _isDirty = true;
+            MarkDirty();
         }
     }
     
@@ -77,7 +79,7 @@ public class Transform
         set
         {
             _rotation = Quaternion.CreateFromYawPitchRoll(value.Y, value.X, value.Z);
-            _isDirty = true;
+            MarkDirty();
         }
     }
     
@@ -100,6 +102,13 @@ public class Transform
     public Transform(GameObject gameObject)
     {
         _gameObject = gameObject;
+    }
+
+    private void MarkDirty()
+    {
+        _isDirty = true;
+        foreach (Transform child in _children)
+            child.MarkDirty();
     }
     
     private void UpdateWorldMatrix()
@@ -151,7 +160,7 @@ public class Transform
             _rotation *= rotation;
         }
         
-        _isDirty = true;
+        MarkDirty();
     }
     
     /// <summary>
@@ -164,7 +173,7 @@ public class Transform
         _position = point + direction;
         
         _rotation *= Quaternion.CreateFromAxisAngle(axis, angle);
-        _isDirty = true;
+        MarkDirty();
     }
     
     /// <summary>
@@ -176,7 +185,7 @@ public class Transform
         _rotation = Quaternion.CreateFromRotationMatrix(
             Matrix.CreateWorld(_position, forward, up)
         );
-        _isDirty = true;
+        MarkDirty();
     }
     
     /// <summary>
@@ -184,8 +193,22 @@ public class Transform
     /// </summary>
     public void SetParent(Transform parent)
     {
+        if (ReferenceEquals(parent, this))
+            throw new InvalidOperationException("A transform cannot be its own parent.");
+
+        for (Transform ancestor = parent; ancestor != null; ancestor = ancestor.Parent)
+        {
+            if (ReferenceEquals(ancestor, this))
+                throw new InvalidOperationException("A transform cannot be parented to one of its descendants.");
+        }
+
+        if (ReferenceEquals(Parent, parent))
+            return;
+
+        Parent?._children.Remove(this);
         Parent = parent;
-        _isDirty = true;
+        Parent?._children.Add(this);
+        MarkDirty();
     }
 }
 

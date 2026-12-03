@@ -16,10 +16,15 @@ namespace Mono3DGameEngine.Animation
         private float transitionProgress;
         private float transitionDuration;
         private bool isTransitioning;
+        private bool isStopped;
+        private bool isPaused;
 
         public string CurrentStateName => currentState?.Name;
         public float CurrentTime => currentState?.CurrentTime ?? 0f;
-        public bool IsPlaying => currentState != null && !currentState.IsPaused;
+        public bool IsPlaying => currentState != null && !currentState.IsPaused && !isPaused && !isStopped;
+        public bool IsPaused => isPaused;
+        public bool IsStopped => isStopped;
+        public event Action<AnimationState> AnimationCompleted;
 
         public AnimationController()
         {
@@ -32,6 +37,8 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void AddClip(AnimationClip clip)
         {
+            if (clip == null)
+                throw new ArgumentNullException(nameof(clip));
             clips[clip.Name] = clip;
         }
 
@@ -40,10 +47,13 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public AnimationState CreateState(string stateName, string clipName)
         {
-            if (!clips.ContainsKey(clipName))
+            if (string.IsNullOrWhiteSpace(stateName))
+                throw new ArgumentException("Animation state name cannot be empty.", nameof(stateName));
+            if (!clips.TryGetValue(clipName, out AnimationClip clip))
                 throw new ArgumentException($"Clip '{clipName}' not found");
 
-            var state = new AnimationState(stateName, clips[clipName]);
+            var state = new AnimationState(stateName, clip);
+            state.OnAnimationComplete += () => AnimationCompleted?.Invoke(state);
             states[stateName] = state;
             return state;
         }
@@ -53,13 +63,23 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void Play(string stateName, float transitionTime = 0f)
         {
-            if (!states.ContainsKey(stateName))
+            if (!float.IsFinite(transitionTime) || transitionTime < 0f)
+                throw new ArgumentOutOfRangeException(nameof(transitionTime), "Transition time must be finite and non-negative.");
+            if (!states.TryGetValue(stateName, out AnimationState state))
                 throw new ArgumentException($"State '{stateName}' not found");
+            isStopped = false;
+            isPaused = false;
+            if (ReferenceEquals(currentState, state) && !isTransitioning)
+            {
+                if (currentState.IsPaused)
+                    currentState.Reset();
+                return;
+            }
 
             if (currentState != null && transitionTime > 0f)
             {
                 // Smooth transition
-                nextState = states[stateName];
+                nextState = state;
                 nextState.Reset();
                 transitionDuration = transitionTime;
                 transitionProgress = 0f;
@@ -68,8 +88,9 @@ namespace Mono3DGameEngine.Animation
             else
             {
                 // Immediate switch
-                currentState = states[stateName];
+                currentState = state;
                 currentState.Reset();
+                nextState = null;
                 isTransitioning = false;
             }
         }
@@ -79,10 +100,13 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void Stop()
         {
+            isStopped = true;
             if (currentState != null)
             {
                 currentState.Stop();
             }
+            nextState?.Stop();
+            nextState = null;
             isTransitioning = false;
         }
 
@@ -91,7 +115,9 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void Pause()
         {
+            isPaused = true;
             currentState?.Pause();
+            nextState?.Pause();
         }
 
         /// <summary>
@@ -99,7 +125,10 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void Resume()
         {
+            isStopped = false;
+            isPaused = false;
             currentState?.Resume();
+            nextState?.Resume();
         }
 
         /// <summary>
@@ -107,7 +136,9 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void Update(float deltaTime)
         {
-            if (currentState == null)
+            if (!float.IsFinite(deltaTime) || deltaTime < 0f)
+                throw new ArgumentOutOfRangeException(nameof(deltaTime), "Elapsed time must be finite and non-negative.");
+            if (isStopped || isPaused || currentState == null)
                 return;
 
             if (isTransitioning)
@@ -134,19 +165,19 @@ namespace Mono3DGameEngine.Animation
         /// <summary>
         /// Sample the current animation state
         /// </summary>
-        public Dictionary<string, BoneTransform> Sample()
+        public Dictionary<string, BoneTransform> Sample(IReadOnlyDictionary<string, BoneTransform> defaultPose = null)
         {
-            if (currentState == null)
+            if (isStopped || currentState == null)
                 return new Dictionary<string, BoneTransform>();
 
             if (isTransitioning)
             {
                 // Blend between current and next state
                 float weight = transitionProgress / transitionDuration;
-                return BlendStates(currentState, nextState, weight);
+                return BlendStates(currentState, nextState, weight, defaultPose);
             }
 
-            return currentState.Sample();
+            return currentState.Sample(defaultPose);
         }
 
         /// <summary>
@@ -154,8 +185,12 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void SetSpeed(float speed)
         {
+            if (!float.IsFinite(speed) || speed < 0f)
+                throw new ArgumentOutOfRangeException(nameof(speed), "Animation speed must be finite and non-negative.");
             if (currentState != null)
                 currentState.Speed = speed;
+            if (nextState != null)
+                nextState.Speed = speed;
         }
 
         /// <summary>
@@ -174,10 +209,14 @@ namespace Mono3DGameEngine.Animation
             return states.TryGetValue(stateName, out var state) ? state : null;
         }
 
-        private Dictionary<string, BoneTransform> BlendStates(AnimationState stateA, AnimationState stateB, float weight)
+        private Dictionary<string, BoneTransform> BlendStates(
+            AnimationState stateA,
+            AnimationState stateB,
+            float weight,
+            IReadOnlyDictionary<string, BoneTransform> defaultPose)
         {
-            var sampleA = stateA.Sample();
-            var sampleB = stateB.Sample();
+            var sampleA = stateA.Sample(defaultPose);
+            var sampleB = stateB.Sample(defaultPose);
             var result = new Dictionary<string, BoneTransform>();
 
             // Combine bone names from both states
@@ -185,8 +224,11 @@ namespace Mono3DGameEngine.Animation
 
             foreach (var boneName in allBones)
             {
-                var transformA = sampleA.ContainsKey(boneName) ? sampleA[boneName] : BoneTransform.Identity;
-                var transformB = sampleB.ContainsKey(boneName) ? sampleB[boneName] : BoneTransform.Identity;
+                BoneTransform fallback = defaultPose != null && defaultPose.TryGetValue(boneName, out BoneTransform pose)
+                    ? pose
+                    : BoneTransform.Identity;
+                var transformA = sampleA.ContainsKey(boneName) ? sampleA[boneName] : fallback;
+                var transformB = sampleB.ContainsKey(boneName) ? sampleB[boneName] : fallback;
                 
                 result[boneName] = BoneTransform.Blend(transformA, transformB, weight);
             }
@@ -200,19 +242,34 @@ namespace Mono3DGameEngine.Animation
     /// </summary>
     public class AnimationState
     {
+        private bool _isCompleted;
+        private float _speed = 1f;
+
         public string Name { get; private set; }
         public AnimationClip Clip { get; private set; }
         public float CurrentTime { get; private set; }
-        public float Speed { get; set; } = 1f;
+        public float Speed
+        {
+            get => _speed;
+            set
+            {
+                if (!float.IsFinite(value) || value < 0f)
+                    throw new ArgumentOutOfRangeException(nameof(value), "Animation speed must be finite and non-negative.");
+                _speed = value;
+            }
+        }
         public bool IsPaused { get; private set; }
+        public bool IsCompleted => _isCompleted;
         public bool IsLooping => Clip.IsLooping;
 
         public event Action OnAnimationComplete;
 
         public AnimationState(string name, AnimationClip clip)
         {
+            if (string.IsNullOrWhiteSpace(name))
+                throw new ArgumentException("Animation state name cannot be empty.", nameof(name));
+            Clip = clip ?? throw new ArgumentNullException(nameof(clip));
             Name = name;
-            Clip = clip;
             CurrentTime = 0f;
         }
 
@@ -221,8 +278,21 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void Update(float deltaTime)
         {
-            if (IsPaused)
+            if (IsPaused || _isCompleted)
                 return;
+
+            if (!float.IsFinite(deltaTime) || deltaTime < 0f)
+                throw new ArgumentOutOfRangeException(nameof(deltaTime), "Elapsed time must be finite and non-negative.");
+            if (Clip.Duration <= 0f)
+            {
+                if (!Clip.IsLooping)
+                {
+                    _isCompleted = true;
+                    IsPaused = true;
+                    OnAnimationComplete?.Invoke();
+                }
+                return;
+            }
 
             CurrentTime += deltaTime * Speed;
 
@@ -235,6 +305,8 @@ namespace Mono3DGameEngine.Animation
                 else
                 {
                     CurrentTime = Clip.Duration;
+                    _isCompleted = true;
+                    IsPaused = true;
                     OnAnimationComplete?.Invoke();
                 }
             }
@@ -243,9 +315,9 @@ namespace Mono3DGameEngine.Animation
         /// <summary>
         /// Sample the animation at the current time
         /// </summary>
-        public Dictionary<string, BoneTransform> Sample()
+        public Dictionary<string, BoneTransform> Sample(IReadOnlyDictionary<string, BoneTransform> defaultPose = null)
         {
-            return Clip.Sample(CurrentTime);
+            return Clip.Sample(CurrentTime, defaultPose);
         }
 
         /// <summary>
@@ -255,6 +327,7 @@ namespace Mono3DGameEngine.Animation
         {
             CurrentTime = 0f;
             IsPaused = false;
+            _isCompleted = false;
         }
 
         /// <summary>
@@ -264,6 +337,7 @@ namespace Mono3DGameEngine.Animation
         {
             CurrentTime = 0f;
             IsPaused = true;
+            _isCompleted = false;
         }
 
         /// <summary>
@@ -279,7 +353,8 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void Resume()
         {
-            IsPaused = false;
+            if (!_isCompleted)
+                IsPaused = false;
         }
 
         /// <summary>
@@ -287,7 +362,11 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void SetTime(float time)
         {
+            if (!float.IsFinite(time))
+                throw new ArgumentOutOfRangeException(nameof(time), "Animation time must be finite.");
             CurrentTime = Math.Clamp(time, 0f, Clip.Duration);
+            _isCompleted = false;
+            IsPaused = false;
         }
 
         /// <summary>

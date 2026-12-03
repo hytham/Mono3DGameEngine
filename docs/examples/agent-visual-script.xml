@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<VisualScript name="Agent Generated Movement">
+  <Variables>
+	<Variable name="MoveAmount" type="float" value="2.5" />
+  </Variables>
+  <Nodes>
+	<Node id="start" type="OnStartNode" x="40" y="40" />
+	<Node id="print" type="PrintNode" x="240" y="40" />
+  </Nodes>
+  <Connections>
+	<Connection source="start" sourcePin="Out" target="print" targetPin="In" />
+  </Connections>
+  <PinDefaults>
+	<Pin node="print" pin="Message" type="string" value="Visual script loaded" />
+  </PinDefaults>
+</VisualScript>

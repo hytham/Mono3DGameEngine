@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using MoonSharp.Interpreter;
 
 namespace Mono3DGameEngine.Scripting.Lua
 {
@@ -14,6 +16,7 @@ namespace Mono3DGameEngine.Scripting.Lua
         private string scriptContent;
         private Dictionary<string, object> globals;
         private Dictionary<string, Func<object[], object>> functions;
+        private Script scriptEngine;
         private bool isLoaded;
 
         public string ScriptPath => scriptPath;
@@ -24,7 +27,8 @@ namespace Mono3DGameEngine.Scripting.Lua
             scriptPath = path;
             globals = new Dictionary<string, object>();
             functions = new Dictionary<string, Func<object[], object>>();
-            
+            scriptEngine = new Script();
+
             InitializeStandardLibrary();
         }
 
@@ -65,43 +69,70 @@ namespace Mono3DGameEngine.Scripting.Lua
 
         public void RegisterFunction(string name, Func<object[], object> function)
         {
+            if (string.IsNullOrWhiteSpace(name))
+                throw new ArgumentException("Lua function name cannot be empty.", nameof(name));
+            if (function == null)
+                throw new ArgumentNullException(nameof(function));
+
             functions[name] = function;
+            scriptEngine.Globals[name] = (Func<ScriptExecutionContext, CallbackArguments, DynValue>)((context, callbackArgs) =>
+            {
+                object[] callbackValues = callbackArgs.GetArray().Select(value => value?.ToObject()).ToArray();
+                object result = function(callbackValues);
+                return result == null ? DynValue.Nil : DynValue.FromObject(scriptEngine, result);
+            });
         }
 
         public void SetGlobal(string name, object value)
         {
+            if (string.IsNullOrWhiteSpace(name))
+                throw new ArgumentException("Lua global name cannot be empty.", nameof(name));
+
             globals[name] = value;
+            scriptEngine.Globals[name] = value == null ? DynValue.Nil : DynValue.FromObject(scriptEngine, value);
         }
 
         public object GetGlobal(string name)
         {
-            return globals.TryGetValue(name, out var value) ? value : null;
+            DynValue value = scriptEngine.Globals.Get(name);
+            if (value == null || value.Type == DataType.Nil)
+                return globals.TryGetValue(name, out object cached) ? cached : null;
+
+            object result = value.ToObject();
+            globals[name] = result;
+            return result;
         }
 
         public object CallFunction(string functionName, params object[] args)
         {
-            if (functions.TryGetValue(functionName, out var func))
-            {
-                return func(args);
-            }
-            return null;
+            if (string.IsNullOrWhiteSpace(functionName))
+                throw new ArgumentException("Lua function name cannot be empty.", nameof(functionName));
+
+            DynValue function = scriptEngine.Globals.Get(functionName);
+            if (function == null || function.Type == DataType.Nil)
+                return null;
+
+            if (function.Type != DataType.Function)
+                throw new InvalidOperationException($"Lua global '{functionName}' is not callable.");
+
+            DynValue[] values = (args ?? Array.Empty<object>())
+                .Select(arg => arg == null ? DynValue.Nil : DynValue.FromObject(scriptEngine, arg))
+                .ToArray();
+            DynValue result = scriptEngine.Call(function, values);
+            return result == null || result.Type == DataType.Nil ? null : result.ToObject();
         }
 
         /// <summary>
-        /// Executes the Lua script. 
-        /// Note: This is a placeholder. For real Lua execution, use NLua or MoonSharp.
+        /// Executes the loaded Lua chunk through MoonSharp.
         /// </summary>
         public void Execute()
         {
             if (!isLoaded)
                 throw new InvalidOperationException("No script loaded");
+            if (scriptContent == null)
+                throw new InvalidOperationException("Lua script content is empty.");
 
-            // This is a simplified placeholder
-            // In production, you would use:
-            // - NLua: https://github.com/NLua/NLua
-            // - MoonSharp: https://www.moonsharp.org/
-            
-            Console.WriteLine($"[Lua] Would execute script: {scriptPath ?? "inline"}");
+            scriptEngine.DoString(scriptContent, null, scriptPath ?? "inline");
         }
 
         public void Reload()
@@ -109,6 +140,11 @@ namespace Mono3DGameEngine.Scripting.Lua
             if (!string.IsNullOrEmpty(scriptPath))
             {
                 LoadFromFile(scriptPath);
+                Execute();
+            }
+            else if (isLoaded)
+            {
+                Execute();
             }
         }
     }

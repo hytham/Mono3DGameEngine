@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+  <xs:element name="VisualScript">
+	<xs:complexType>
+	  <xs:sequence>
+		<xs:element name="Variables" minOccurs="0">
+		  <xs:complexType>
+			<xs:sequence>
+			  <xs:element name="Variable" minOccurs="0" maxOccurs="unbounded">
+				<xs:complexType>
+				  <xs:attribute name="name" type="xs:string" use="required" />
+				  <xs:attribute name="type" use="required">
+					<xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="bool"/><xs:enumeration value="int"/><xs:enumeration value="float"/><xs:enumeration value="double"/><xs:enumeration value="vector3"/><xs:enumeration value="string"/></xs:restriction></xs:simpleType>
+				  </xs:attribute>
+				  <xs:attribute name="value" type="xs:string" use="required" />
+				</xs:complexType>
+			  </xs:element>
+			</xs:sequence>
+		  </xs:complexType>
+		</xs:element>
+		<xs:element name="Nodes">
+		  <xs:complexType>
+			<xs:sequence>
+			  <xs:element name="Node" minOccurs="0" maxOccurs="unbounded">
+				<xs:complexType>
+				  <xs:sequence>
+					<xs:element name="Properties" minOccurs="0">
+					  <xs:complexType>
+						<xs:sequence><xs:element name="Property" minOccurs="0" maxOccurs="unbounded"><xs:complexType><xs:attribute name="name" use="required"/><xs:attribute name="value" use="required"/></xs:complexType></xs:element></xs:sequence>
+					  </xs:complexType>
+					</xs:element>
+				  </xs:sequence>
+				  <xs:attribute name="id" type="xs:ID" use="required" />
+				  <xs:attribute name="type" use="required">
+					<xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="OnStartNode"/><xs:enumeration value="OnUpdateNode"/><xs:enumeration value="BranchNode"/><xs:enumeration value="SequenceNode"/><xs:enumeration value="ForLoopNode"/><xs:enumeration value="AddNode"/><xs:enumeration value="SubtractNode"/><xs:enumeration value="MultiplyNode"/><xs:enumeration value="DivideNode"/><xs:enumeration value="GreaterThanNode"/><xs:enumeration value="LessThanNode"/><xs:enumeration value="EqualsNode"/><xs:enumeration value="GetVariableNode"/><xs:enumeration value="SetVariableNode"/><xs:enumeration value="MakeVector3Node"/><xs:enumeration value="BreakVector3Node"/><xs:enumeration value="PrintNode"/></xs:restriction></xs:simpleType>
+				  </xs:attribute>
+				  <xs:attribute name="name" type="xs:string" />
+				  <xs:attribute name="x" type="xs:float" default="0" />
+				  <xs:attribute name="y" type="xs:float" default="0" />
+				</xs:complexType>
+			  </xs:element>
+			</xs:sequence>
+		  </xs:complexType>
+		</xs:element>
+		<xs:element name="Connections" minOccurs="0">
+		  <xs:complexType><xs:sequence><xs:element name="Connection" minOccurs="0" maxOccurs="unbounded"><xs:complexType><xs:attribute name="source" type="xs:IDREF" use="required"/><xs:attribute name="sourcePin" type="xs:string" use="required"/><xs:attribute name="target" type="xs:IDREF" use="required"/><xs:attribute name="targetPin" type="xs:string" use="required"/></xs:complexType></xs:element></xs:sequence></xs:complexType>
+		</xs:element>
+		<xs:element name="PinDefaults" minOccurs="0">
+		  <xs:complexType><xs:sequence><xs:element name="Pin" minOccurs="0" maxOccurs="unbounded"><xs:complexType><xs:attribute name="node" type="xs:IDREF" use="required"/><xs:attribute name="pin" type="xs:string" use="required"/><xs:attribute name="type" use="required"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="bool"/><xs:enumeration value="int"/><xs:enumeration value="float"/><xs:enumeration value="double"/><xs:enumeration value="vector3"/><xs:enumeration value="string"/></xs:restriction></xs:simpleType></xs:attribute><xs:attribute name="value" type="xs:string" use="required"/></xs:complexType></xs:element></xs:sequence></xs:complexType>
+		</xs:element>
+	  </xs:sequence>
+	  <xs:attribute name="name" type="xs:string" use="required" />
+	</xs:complexType>
+  </xs:element>
+</xs:schema>

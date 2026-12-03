@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Mono3DGameEngine.Game;
 using Mono3DGameEngine.GamePackage;
 using Mono3DGameEngine.Scene;
+using Mono3DGameEngine.Scripting.Lua;
 
 internal static class DesktopPackagePlayer
 {
@@ -33,11 +35,16 @@ internal static class DesktopPackagePlayer
                 throw new GamePackageException($"The Desktop Player does not support capability '{capability}'.");
         }
 
-        if (manifest.Files.Any(file =>
-                string.Equals(file.Kind, GamePackageFileKinds.Script, StringComparison.Ordinal)))
+        bool containsScripts = manifest.Files.Any(file =>
+            string.Equals(file.Kind, GamePackageFileKinds.Script, StringComparison.Ordinal));
+        if (containsScripts)
         {
-            throw new GamePackageException(
-                "This Player cannot launch packages containing scripts because Lua execution is not implemented.");
+            if (manifest.ScriptRuntime == null ||
+                !string.Equals(manifest.ScriptRuntime.Id, "lua", StringComparison.Ordinal) ||
+                manifest.ScriptRuntime.ApiVersion != 1)
+            {
+                throw new GamePackageException("Lua script packages require scriptRuntime id 'lua' with apiVersion 1.");
+            }
         }
     }
 }
@@ -47,6 +54,7 @@ internal sealed class PackagePlayerGame : GameBase
     private readonly GamePackageReader _package;
     private readonly string _contentRootDirectory;
     private LoadedPackageScene _loadedScene;
+    private readonly List<LuaScript> _scripts = new();
     private bool _sceneContentLoadPending;
 
     public PackagePlayerGame(GamePackageReader package, string contentRootDirectory)
@@ -63,6 +71,7 @@ internal sealed class PackagePlayerGame : GameBase
         base.Initialize();
 
         _loadedScene = PackageSceneLoader.Load(_package);
+        LoadScripts();
         SceneManager.RegisterScene(_loadedScene.Name, _loadedScene.Scene);
         SceneManager.LoadScene(_loadedScene.Name);
         _loadedScene.Scene.Initialize();
@@ -83,6 +92,37 @@ internal sealed class PackagePlayerGame : GameBase
         }
 
         _loadedScene.Scene.LoadContent();
+    }
+
+    protected override void Update(Microsoft.Xna.Framework.GameTime gameTime)
+    {
+        float deltaTime = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        foreach (LuaScript script in _scripts)
+        {
+            script.SetGlobal("deltaTime", deltaTime);
+            script.CallFunction("on_update", script.GetGlobal("self"), deltaTime);
+        }
+
+        base.Update(gameTime);
+    }
+
+    private void LoadScripts()
+    {
+        foreach (GamePackageFile file in _package.Manifest.Files)
+        {
+            if (!string.Equals(file.Kind, GamePackageFileKinds.Script, StringComparison.Ordinal))
+                continue;
+
+            using Stream stream = _package.OpenRead(file.Path);
+            using var reader = new StreamReader(stream, leaveOpen: false);
+            var script = new LuaScript(file.Path);
+            LuaEngineAPI.RegisterEngineAPI(script);
+            script.LoadFromString(reader.ReadToEnd());
+            script.SetGlobal("self", _loadedScene?.Scene);
+            script.Execute();
+            script.CallFunction("on_start", _loadedScene?.Scene);
+            _scripts.Add(script);
+        }
     }
 
     protected override void UnloadContent()

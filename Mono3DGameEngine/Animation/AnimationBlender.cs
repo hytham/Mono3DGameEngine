@@ -24,6 +24,8 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public BlendLayer AddLayer(string name, float weight = 1f)
         {
+            if (layers.Any(layer => layer.Name == name))
+                throw new ArgumentException($"A blend layer named '{name}' already exists.", nameof(name));
             var layer = new BlendLayer(name, weight);
             layers.Add(layer);
             return layer;
@@ -34,9 +36,12 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void SetLayerWeight(string layerName, float weight)
         {
+            if (!float.IsFinite(weight))
+                throw new ArgumentOutOfRangeException(nameof(weight), "Layer weight must be finite.");
             var layer = layers.FirstOrDefault(l => l.Name == layerName);
-            if (layer != null)
-                layer.Weight = Math.Clamp(weight, 0f, 1f);
+            if (layer == null)
+                throw new ArgumentException($"Blend layer '{layerName}' was not found.", nameof(layerName));
+            layer.Weight = Math.Clamp(weight, 0f, 1f);
         }
 
         /// <summary>
@@ -44,6 +49,10 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void SetBlendWeight(string parameter, float weight)
         {
+            if (string.IsNullOrWhiteSpace(parameter))
+                throw new ArgumentException("Blend parameter cannot be empty.", nameof(parameter));
+            if (!float.IsFinite(weight))
+                throw new ArgumentOutOfRangeException(nameof(weight), "Blend weight must be finite.");
             blendWeights[parameter] = Math.Clamp(weight, 0f, 1f);
         }
 
@@ -112,18 +121,74 @@ namespace Mono3DGameEngine.Animation
         /// <summary>
         /// Perform layered blending
         /// </summary>
-        public Dictionary<string, BoneTransform> BlendLayers()
+        public Dictionary<string, BoneTransform> BlendLayers(
+            IReadOnlyDictionary<string, BoneTransform> basePose = null,
+            IReadOnlyDictionary<string, BoneTransform> referencePose = null)
         {
-            var activeLayers = layers.Where(l => l.Weight > 0f && l.IsActive).ToList();
-            
-            if (activeLayers.Count == 0)
-                return new Dictionary<string, BoneTransform>();
+            var result = new Dictionary<string, BoneTransform>();
+            if (basePose != null)
+            {
+                foreach (KeyValuePair<string, BoneTransform> entry in basePose)
+                    result.Add(entry.Key, entry.Value);
+            }
 
-            var samples = activeLayers
-                .Select(l => (l.CurrentSample, l.Weight))
-                .ToArray();
+            foreach (BlendLayer layer in layers)
+            {
+                if (!layer.IsActive || layer.Weight <= 0f)
+                    continue;
 
-            return Blend(samples);
+                foreach (KeyValuePair<string, BoneTransform> entry in layer.CurrentSample)
+                {
+                    if (!layer.IsBoneMasked(entry.Key))
+                        continue;
+
+                    BoneTransform current = result.TryGetValue(entry.Key, out BoneTransform currentValue)
+                        ? currentValue
+                        : referencePose != null && referencePose.TryGetValue(entry.Key, out BoneTransform referenceValue)
+                            ? referenceValue
+                            : BoneTransform.Identity;
+                    BoneTransform reference = referencePose != null && referencePose.TryGetValue(entry.Key, out BoneTransform bindValue)
+                        ? bindValue
+                        : BoneTransform.Identity;
+
+                    result[entry.Key] = layer.BlendMode switch
+                    {
+                        BlendMode.Override => BoneTransform.Blend(current, entry.Value, layer.Weight),
+                        BlendMode.Additive => AdditiveBlend(current, entry.Value, reference, layer.Weight),
+                        BlendMode.Multiply => MultiplyBlend(current, entry.Value, layer.Weight),
+                        _ => throw new InvalidOperationException($"Unsupported animation blend mode '{layer.BlendMode}'.")
+                    };
+                }
+            }
+
+            return result;
+        }
+
+        private static BoneTransform AdditiveBlend(
+            BoneTransform current,
+            BoneTransform sample,
+            BoneTransform reference,
+            float weight)
+        {
+            Quaternion deltaRotation = Quaternion.Normalize(Quaternion.Inverse(reference.Rotation) * sample.Rotation);
+            Quaternion weightedRotation = Quaternion.Slerp(Quaternion.Identity, deltaRotation, weight);
+            return new BoneTransform
+            {
+                Position = current.Position + (sample.Position - reference.Position) * weight,
+                Rotation = Quaternion.Normalize(current.Rotation * weightedRotation),
+                Scale = current.Scale + (sample.Scale - reference.Scale) * weight
+            };
+        }
+
+        private static BoneTransform MultiplyBlend(BoneTransform current, BoneTransform sample, float weight)
+        {
+            Quaternion weightedRotation = Quaternion.Slerp(Quaternion.Identity, sample.Rotation, weight);
+            return new BoneTransform
+            {
+                Position = current.Position * Vector3.Lerp(Vector3.One, sample.Position, weight),
+                Rotation = Quaternion.Normalize(current.Rotation * weightedRotation),
+                Scale = current.Scale * Vector3.Lerp(Vector3.One, sample.Scale, weight)
+            };
         }
 
         /// <summary>
@@ -148,15 +213,33 @@ namespace Mono3DGameEngine.Animation
     /// </summary>
     public class BlendLayer
     {
+        private float _weight;
+        private Dictionary<string, BoneTransform> _currentSample = new Dictionary<string, BoneTransform>();
+
         public string Name { get; set; }
-        public float Weight { get; set; }
+        public float Weight
+        {
+            get => _weight;
+            set
+            {
+                if (!float.IsFinite(value))
+                    throw new ArgumentOutOfRangeException(nameof(value), "Layer weight must be finite.");
+                _weight = Math.Clamp(value, 0f, 1f);
+            }
+        }
         public bool IsActive { get; set; }
-        public Dictionary<string, BoneTransform> CurrentSample { get; set; }
+        public Dictionary<string, BoneTransform> CurrentSample
+        {
+            get => _currentSample;
+            set => _currentSample = value ?? throw new ArgumentNullException(nameof(value));
+        }
         public BlendMode BlendMode { get; set; }
         public List<string> MaskedBones { get; private set; }
 
         public BlendLayer(string name, float weight = 1f)
         {
+            if (string.IsNullOrWhiteSpace(name))
+                throw new ArgumentException("Blend layer name cannot be empty.", nameof(name));
             Name = name;
             Weight = weight;
             IsActive = true;
@@ -170,7 +253,7 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void SetSample(Dictionary<string, BoneTransform> sample)
         {
-            CurrentSample = sample;
+            CurrentSample = sample ?? throw new ArgumentNullException(nameof(sample));
         }
 
         /// <summary>
@@ -178,6 +261,8 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void AddBoneToMask(string boneName)
         {
+            if (string.IsNullOrWhiteSpace(boneName))
+                throw new ArgumentException("Bone name cannot be empty.", nameof(boneName));
             if (!MaskedBones.Contains(boneName))
                 MaskedBones.Add(boneName);
         }

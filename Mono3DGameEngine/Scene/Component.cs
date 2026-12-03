@@ -8,6 +8,8 @@ namespace Mono3DGameEngine.Scene;
 /// </summary>
 public abstract class Component
 {
+    private bool _destroyCallbackInvoked;
+
     public GameObject GameObject { get; internal set; }
     public Transform Transform => GameObject?.Transform;
     public bool IsEnabled { get; set; } = true;
@@ -31,4 +33,13 @@ public abstract class Component
     /// Called when the component is destroyed
     /// </summary>
     public virtual void Destroy() { }
+
+    internal void DestroyComponent()
+    {
+        if (_destroyCallbackInvoked)
+            return;
+
+        _destroyCallbackInvoked = true;
+        Destroy();
+    }
 }

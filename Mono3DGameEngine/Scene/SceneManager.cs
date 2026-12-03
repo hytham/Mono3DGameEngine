@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -13,6 +16,7 @@ public class SceneManager
     private Dictionary<string, Scene> _scenes = new Dictionary<string, Scene>();
     private Scene _currentScene;
     private Scene _nextScene;
+    private readonly HashSet<Scene> _additiveScenes = new(ReferenceEqualityComparer.Instance);
     private bool _isTransitioning;
     
     public Scene CurrentScene => _currentScene;
@@ -22,11 +26,21 @@ public class SceneManager
     /// </summary>
     public void RegisterScene(string name, Scene scene)
     {
-        if (!_scenes.ContainsKey(name))
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("Scene name cannot be empty.", nameof(name));
+        if (scene == null)
+            throw new ArgumentNullException(nameof(scene));
+        if (_scenes.TryGetValue(name, out Scene existing))
         {
-            _scenes.Add(name, scene);
-            scene.Name = name;
+            if (ReferenceEquals(existing, scene))
+                return;
+            throw new ArgumentException($"A different scene is already registered as '{name}'.", nameof(name));
         }
+        if (_scenes.Values.Any(registeredScene => ReferenceEquals(registeredScene, scene)))
+            throw new ArgumentException("A scene instance cannot be registered under multiple names.", nameof(scene));
+
+        _scenes.Add(name, scene);
+        scene.Name = name;
     }
     
     /// <summary>
@@ -34,15 +48,18 @@ public class SceneManager
     /// </summary>
     public void LoadScene(string name)
     {
-        if (_scenes.TryGetValue(name, out Scene scene))
-        {
-            _nextScene = scene;
-            _isTransitioning = true;
-        }
-        else
-        {
+        if (!_scenes.TryGetValue(name, out Scene scene))
             throw new ArgumentException($"Scene '{name}' not found");
+
+        if (ReferenceEquals(scene, _currentScene))
+        {
+            _nextScene = null;
+            _isTransitioning = false;
+            return;
         }
+
+        _nextScene = scene;
+        _isTransitioning = true;
     }
     
     /// <summary>
@@ -53,24 +70,186 @@ public class SceneManager
         _scenes.TryGetValue(name, out Scene scene);
         return scene;
     }
-    
+
+    /// <summary>
+    /// Activates a registered scene in addition to the current primary scene.
+    /// </summary>
+    public async Task<Scene> LoadSceneAsync(
+        string name,
+        Func<CancellationToken, Task<Scene>> loader,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("Scene name cannot be empty.", nameof(name));
+        if (loader == null)
+            throw new ArgumentNullException(nameof(loader));
+
+        if (_scenes.TryGetValue(name, out Scene registered))
+        {
+            LoadScene(name);
+            return registered;
+        }
+
+        Scene scene = await loader(cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (scene == null)
+            throw new InvalidOperationException("Scene loader returned null.");
+
+        RegisterScene(name, scene);
+        LoadScene(name);
+        return scene;
+    }
+
+    public async Task<Scene> LoadAdditiveSceneAsync(
+        string name,
+        Func<CancellationToken, Task<Scene>> loader,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("Scene name cannot be empty.", nameof(name));
+        if (loader == null)
+            throw new ArgumentNullException(nameof(loader));
+
+        if (_scenes.TryGetValue(name, out Scene registered))
+        {
+            LoadAdditiveScene(name);
+            return registered;
+        }
+
+        Scene scene = await loader(cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (scene == null)
+            throw new InvalidOperationException("Scene loader returned null.");
+
+        RegisterScene(name, scene);
+        LoadAdditiveScene(name);
+        return scene;
+    }
+
+    public async Task UnloadAdditiveSceneAsync(
+        string name,
+        CancellationToken cancellationToken = default,
+        Func<Scene, Task> unloadAction = null)
+    {
+        if (!_scenes.TryGetValue(name, out Scene scene))
+            throw new ArgumentException($"Scene '{name}' not found", nameof(name));
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (unloadAction != null)
+            await unloadAction(scene).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        UnloadAdditiveScene(name);
+    }
+
+    public void LoadAdditiveScene(string name)
+    {
+        if (!_scenes.TryGetValue(name, out Scene scene))
+            throw new ArgumentException($"Scene '{name}' not found", nameof(name));
+        if (ReferenceEquals(scene, _currentScene))
+            throw new InvalidOperationException("The current primary scene cannot also be loaded additively.");
+        if (_additiveScenes.Contains(scene))
+            return;
+
+        try
+        {
+            scene.OnEnter();
+        }
+        catch
+        {
+            _additiveScenes.Remove(scene);
+            throw;
+        }
+
+        _additiveScenes.Add(scene);
+    }
+
+    /// <summary>
+    /// Deactivates an additive scene and removes it from update/draw processing.
+    /// </summary>
+    public void UnloadAdditiveScene(string name)
+    {
+        if (!_scenes.TryGetValue(name, out Scene scene))
+            throw new ArgumentException($"Scene '{name}' not found", nameof(name));
+        if (!_additiveScenes.Contains(scene))
+            return;
+
+        try
+        {
+            scene.OnExit();
+        }
+        catch
+        {
+            throw;
+        }
+        _additiveScenes.Remove(scene);
+    }
+
+    public IReadOnlyCollection<Scene> AdditiveScenes => _additiveScenes;
+
     public void Update(GameTime gameTime)
     {
         if (_isTransitioning)
         {
-            _currentScene?.OnExit();
-            _currentScene = _nextScene;
-            _currentScene?.OnEnter();
+            Scene previousScene = _currentScene;
+            Scene nextScene = _nextScene;
             _nextScene = null;
             _isTransitioning = false;
+
+            try
+            {
+                previousScene?.OnExit();
+            }
+            catch (Exception exitException)
+            {
+                try
+                {
+                    previousScene?.OnEnter();
+                }
+                catch (Exception rollbackException)
+                {
+                    throw new AggregateException(
+                        "Scene deactivation and restoration both failed.",
+                        exitException,
+                        rollbackException);
+                }
+
+                throw;
+            }
+
+            try
+            {
+                nextScene?.OnEnter();
+            }
+            catch (Exception enterException)
+            {
+                try
+                {
+                    previousScene?.OnEnter();
+                }
+                catch (Exception rollbackException)
+                {
+                    throw new AggregateException(
+                        "Scene activation and restoration both failed.",
+                        enterException,
+                        rollbackException);
+                }
+
+                throw;
+            }
+
+            _currentScene = nextScene;
         }
         
         _currentScene?.Update(gameTime);
+        foreach (Scene additiveScene in _additiveScenes.ToArray())
+            additiveScene.Update(gameTime);
     }
-    
+
     public void Draw(GameTime gameTime)
     {
         _currentScene?.Draw(gameTime);
+        foreach (Scene additiveScene in _additiveScenes.ToArray())
+            additiveScene.Draw(gameTime);
     }
 }
 
@@ -79,7 +258,7 @@ public class SceneManager
 /// </summary>
 public abstract class Scene
 {
-    public string Name { get; internal set; }
+    public string Name { get; set; }
     public List<GameObject> GameObjects { get; private set; } = new List<GameObject>();
     
     /// <summary>
@@ -107,12 +286,10 @@ public abstract class Scene
     /// </summary>
     public virtual void Update(GameTime gameTime)
     {
-        for (int i = GameObjects.Count - 1; i >= 0; i--)
+        foreach (GameObject gameObject in GameObjects.ToArray())
         {
-            if (i < GameObjects.Count && GameObjects[i].IsActive)
-            {
-                GameObjects[i].Update(gameTime);
-            }
+            if (gameObject.Scene == this && gameObject.IsActive && !gameObject.IsDestroyed)
+                gameObject.Update(gameTime);
         }
     }
     
@@ -121,9 +298,9 @@ public abstract class Scene
     /// </summary>
     public virtual void Draw(GameTime gameTime)
     {
-        foreach (var gameObject in GameObjects)
+        foreach (GameObject gameObject in GameObjects.ToArray())
         {
-            if (gameObject.IsActive)
+            if (gameObject.Scene == this && gameObject.IsActive && !gameObject.IsDestroyed)
             {
                 gameObject.Draw(gameTime);
             }
@@ -135,6 +312,20 @@ public abstract class Scene
     /// </summary>
     public void AddGameObject(GameObject gameObject)
     {
+        if (gameObject == null)
+            throw new ArgumentNullException(nameof(gameObject));
+        if (gameObject.IsDestroyed)
+            throw new InvalidOperationException("A destroyed GameObject cannot be added to a scene.");
+        if (gameObject.Scene != null && !ReferenceEquals(gameObject.Scene, this))
+            throw new InvalidOperationException("A GameObject cannot belong to more than one scene.");
+
+        if (ReferenceEquals(gameObject.Scene, this))
+        {
+            if (!GameObjects.Contains(gameObject))
+                GameObjects.Add(gameObject);
+            return;
+        }
+
         gameObject.Scene = this;
         GameObjects.Add(gameObject);
     }
@@ -144,6 +335,11 @@ public abstract class Scene
     /// </summary>
     public void RemoveGameObject(GameObject gameObject)
     {
+        if (gameObject == null)
+            throw new ArgumentNullException(nameof(gameObject));
+        if (!ReferenceEquals(gameObject.Scene, this))
+            return;
+
         gameObject.Scene = null;
         GameObjects.Remove(gameObject);
     }

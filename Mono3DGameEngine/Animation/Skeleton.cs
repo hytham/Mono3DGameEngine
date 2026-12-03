@@ -30,12 +30,20 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public Bone AddBone(string name, int parentIndex = -1)
         {
+            if (string.IsNullOrWhiteSpace(name))
+                throw new ArgumentException("Bone name cannot be empty.", nameof(name));
+            if (boneNameToIndex.ContainsKey(name))
+                throw new ArgumentException($"A bone named '{name}' already exists.", nameof(name));
+            if (parentIndex < -1 || parentIndex >= bones.Count)
+                throw new ArgumentOutOfRangeException(nameof(parentIndex), "Parent must refer to an earlier bone or be -1 for a root bone.");
+
             var bone = new Bone
             {
                 Name = name,
                 Index = bones.Count,
                 ParentIndex = parentIndex,
                 LocalTransform = Matrix.Identity,
+                BindLocalTransform = Matrix.Identity,
                 InverseBindPose = Matrix.Identity
             };
 
@@ -45,6 +53,7 @@ namespace Mono3DGameEngine.Animation
             // Resize arrays
             boneTransforms = new Matrix[bones.Count];
             finalTransforms = new Matrix[bones.Count];
+            ComputeFinalTransforms();
 
             return bone;
         }
@@ -82,15 +91,21 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void SetBindPose(Dictionary<string, Matrix> bindPoseTransforms)
         {
+            if (bindPoseTransforms == null)
+                throw new ArgumentNullException(nameof(bindPoseTransforms));
+
             foreach (var kvp in bindPoseTransforms)
             {
                 var bone = GetBone(kvp.Key);
-                if (bone != null)
-                {
-                    bone.LocalTransform = kvp.Value;
-                    bone.InverseBindPose = Matrix.Invert(kvp.Value);
-                }
+                if (bone == null)
+                    throw new ArgumentException($"Bone '{kvp.Key}' was not found in the skeleton.", nameof(bindPoseTransforms));
+
+                bone.LocalTransform = kvp.Value;
+                bone.BindLocalTransform = kvp.Value;
             }
+
+            ComputeBindPoseInverses();
+            ComputeFinalTransforms();
         }
 
         /// <summary>
@@ -98,6 +113,12 @@ namespace Mono3DGameEngine.Animation
         /// </summary>
         public void UpdateWithAnimation(Dictionary<string, BoneTransform> animationData)
         {
+            if (animationData == null)
+                throw new ArgumentNullException(nameof(animationData));
+
+            foreach (Bone bone in bones)
+                bone.LocalTransform = bone.BindLocalTransform;
+
             // Apply animation data to bones
             foreach (var kvp in animationData)
             {
@@ -106,9 +127,31 @@ namespace Mono3DGameEngine.Animation
                 {
                     bone.LocalTransform = kvp.Value.ToMatrix();
                 }
+                else
+                {
+                    throw new ArgumentException($"Bone '{kvp.Key}' was not found in the skeleton.", nameof(animationData));
+                }
             }
 
             ComputeFinalTransforms();
+        }
+
+        private void ComputeBindPoseInverses()
+        {
+            var bindWorldTransforms = new Matrix[bones.Count];
+            for (int i = 0; i < bones.Count; i++)
+            {
+                Bone bone = bones[i];
+                bindWorldTransforms[i] = bone.ParentIndex == -1
+                    ? bone.BindLocalTransform
+                    : bone.BindLocalTransform * bindWorldTransforms[bone.ParentIndex];
+
+                float determinant = bindWorldTransforms[i].Determinant();
+                if (!float.IsFinite(determinant) || Math.Abs(determinant) < 1e-8f)
+                    throw new ArgumentException($"Bind transform for bone '{bone.Name}' must be invertible.");
+
+                bone.InverseBindPose = Matrix.Invert(bindWorldTransforms[i]);
+            }
         }
 
         /// <summary>
@@ -163,8 +206,7 @@ namespace Mono3DGameEngine.Animation
         {
             for (int i = 0; i < bones.Count; i++)
             {
-                boneTransforms[i] = Matrix.Identity;
-                finalTransforms[i] = Matrix.Identity;
+                bones[i].LocalTransform = bones[i].BindLocalTransform;
             }
             ComputeFinalTransforms();
         }
@@ -180,9 +222,11 @@ namespace Mono3DGameEngine.Animation
             {
                 var clonedBone = clone.AddBone(bone.Name, bone.ParentIndex);
                 clonedBone.LocalTransform = bone.LocalTransform;
+                clonedBone.BindLocalTransform = bone.BindLocalTransform;
                 clonedBone.InverseBindPose = bone.InverseBindPose;
             }
 
+            clone.ComputeFinalTransforms();
             return clone;
         }
     }
@@ -196,6 +240,7 @@ namespace Mono3DGameEngine.Animation
         public int Index { get; set; }
         public int ParentIndex { get; set; }
         public Matrix LocalTransform { get; set; }
+        public Matrix BindLocalTransform { get; set; }
         public Matrix InverseBindPose { get; set; }
 
         /// <summary>

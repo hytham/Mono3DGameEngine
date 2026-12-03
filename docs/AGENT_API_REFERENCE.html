@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agent API Reference</title>
+<style>body{font-family:Segoe UI,Arial,sans-serif;margin:0;background:#080c18;color:#dfe8ff}nav{position:fixed;width:260px;overflow:auto;height:100vh;padding:20px;border-right:1px solid #293452;background:#0d1424}main{margin-left:260px;padding:32px 48px;max-width:1050px}nav a{display:block;color:#9fb2d7;text-decoration:none;padding:4px}h1,h2{border-bottom:1px solid #293452;padding-bottom:8px}.class{background:#11182a;border:1px solid #293452;border-radius:8px;padding:14px;margin:16px 0}code,pre{font-family:Cascadia Code,Consolas,monospace}pre{background:#050812;border:1px solid #293452;padding:14px;overflow:auto}table{border-collapse:collapse;width:100%}th,td{border:1px solid #293452;padding:8px;text-align:left}th{background:#18233e}.type{color:#65d8ff}@media(max-width:900px){nav{position:static;width:auto;height:auto}main{margin:0;padding:20px}}</style></head>
+<body><nav><strong>API Reference</strong><a href="#game">Game and Runtime</a><a href="#scene">Scenes</a><a href="#ecs">ECS</a><a href="#physics">Physics</a><a href="#animation">Animation</a><a href="#render">Graphics</a><a href="#visual">Visual Scripting</a><a href="#plugins">Plugins</a><a href="#package">Packages</a><a href="#xml">XML Schema</a></nav><main>
+<h1>Mono3D Game Engine — Agent API Reference</h1>
+<p>This page is an agent-focused contract reference. It describes public namespaces, types, methods, expected types, and examples. Runtime APIs are source-identified in the repository and should be preferred over plugin examples.</p>
+
+<section id="game"><h2>Game and Runtime</h2>
+<div class="class"><h3><span class="type">Mono3DGameEngine.Game.GameBase</span></h3>
+<table><tr><th>Member</th><th>Contract</th></tr>
+<tr><td><code>SceneManager SceneManager</code></td><td>Primary scene manager.</td></tr><tr><td><code>ResourceManager ResourceManager</code></td><td>MonoGame content resource cache.</td></tr><tr><td><code>JobSystem Jobs</code></td><td>Worker pool and main-thread dispatcher.</td></tr><tr><td><code>EngineDiagnostics Diagnostics</code></td><td>Configuration, logger, crash, and API compatibility services.</td></tr></table>
+</div>
+<div class="class"><h3><span class="type">Mono3DGameEngine.Jobs.JobSystem</span></h3>
+<pre><code>JobHandle&lt;T&gt; Schedule&lt;T&gt;(Func&lt;CancellationToken,T&gt; action,
+    JobPriority priority = JobPriority.Normal,
+    CancellationToken cancellationToken = default);
+void PostToMainThread(Action action);
+int DrainMainThreadQueue(int maxActions = int.MaxValue);
+void Dispose();</code></pre>
+<p><code>JobPriority</code>: Low, Normal, High. Cancellation is cooperative. Queue actions only for the owning main thread.</p>
+</div>
+<div class="class"><h3><span class="type">Mono3DGameEngine.Core.EngineLogger</span></h3>
+<pre><code>void Log(LogLevel level,string category,string message,Exception exception=null);
+void Trace/Debug/Info/Warning/Error/Critical(...);
+IReadOnlyList&lt;EngineLogEntry&gt; GetHistory();
+void AddSink(IEngineLogSink sink);</code></pre>
+</div></section>
+
+<section id="scene"><h2>Scenes</h2>
+<div class="class"><h3><span class="type">Mono3DGameEngine.Scene.SceneManager</span></h3>
+<pre><code>void RegisterScene(string name, Scene scene);
+void LoadScene(string name);
+Task&lt;Scene&gt; LoadSceneAsync(string name,
+    Func&lt;CancellationToken,Task&lt;Scene&gt;&gt; loader,
+    CancellationToken cancellationToken=default);
+void LoadAdditiveScene(string name);
+Task&lt;Scene&gt; LoadAdditiveSceneAsync(...);
+void UnloadAdditiveScene(string name);
+Task UnloadAdditiveSceneAsync(...);
+Scene GetScene(string name);
+IReadOnlyCollection&lt;Scene&gt; AdditiveScenes { get; }</code></pre>
+</div>
+<div class="class"><h3><span class="type">Scene, GameObject, Component, Transform</span></h3>
+<pre><code>scene.AddGameObject(GameObject); scene.RemoveGameObject(GameObject);
+gameObject.AddComponent&lt;T&gt;(); gameObject.GetComponent&lt;T&gt;();
+gameObject.RemoveComponent(Component); gameObject.Destroy();
+transform.SetParent(Transform); transform.WorldMatrix;
+transform.Position; transform.Rotation; transform.Scale;</code></pre>
+</div>
+<div class="class"><h3><span class="type">SceneSerializer and Prefab</span></h3>
+<pre><code>string SceneSerializer.Serialize(Scene scene);
+Scene SceneSerializer.Deserialize(string json,string sceneName=null);
+Prefab SceneSerializer.SerializePrefab(GameObject root);
+Prefab Prefab.FromJson(string json);
+GameObject Prefab.Instantiate(Scene scene=null);
+string Prefab.ToJson();</code></pre>
+</div></section>
+
+<section id="ecs"><h2>Entity Component System</h2>
+<div class="class"><h3><span class="type">Mono3DGameEngine.ECS.EntityWorld</span></h3>
+<pre><code>EntityId CreateEntity();
+void DestroyEntity(EntityId entity);
+T AddComponent&lt;T&gt;(EntityId entity,T component) where T:class;
+T GetComponent&lt;T&gt;(EntityId entity) where T:class;
+bool RemoveComponent&lt;T&gt;(EntityId entity) where T:class;
+IReadOnlyList&lt;EntityId&gt; GetEntitiesWith&lt;T&gt;() where T:class;
+IReadOnlyList&lt;(EntityId Entity,T Component)&gt; Query&lt;T&gt;() where T:class;</code></pre>
+</div></section>
+
+<section id="physics"><h2>Physics</h2>
+<div class="class"><h3><span class="type">Mono3DGameEngine.Physics.PhysicsWorld</span></h3>
+<pre><code>void RegisterCollider(Collider collider);
+void UnregisterCollider(Collider collider);
+int Step(float deltaTime);
+void CheckCollisions();
+bool Raycast(Ray ray,out RaycastHit hit,float maxDistance=float.MaxValue,uint layerMask=uint.MaxValue);
+bool SphereCast(Vector3 origin,float radius,Vector3 direction,out RaycastHit hit,float maxDistance=...,uint layerMask=...);
+bool BoxCast(BoundingBox box,Vector3 direction,out RaycastHit hit,float maxDistance=...,uint layerMask=...);
+List&lt;Collider&gt; OverlapSphere(BoundingSphere sphere,uint layerMask=...);
+List&lt;Collider&gt; OverlapBox(BoundingBox box,uint layerMask=...);</code></pre>
+<p>Collider properties: <code>IsTrigger</code>, <code>Center</code>, <code>Layer (0-31)</code>, <code>CollisionMask</code>. Box/Sphere collider types and Rigidbody properties are defined in <code>Physics.cs</code>.</p>
+</div></section>
+
+<section id="animation"><h2>Animation</h2>
+<div class="class"><h3>Types</h3>
+<table><tr><th>Type</th><th>Primary API</th></tr>
+<tr><td><code>AnimationClip</code></td><td><code>AddBoneAnimation</code>, <code>Sample(time, defaultPose)</code>, looping/duration/frame rate.</td></tr>
+<tr><td><code>AnimationController</code></td><td><code>AddClip</code>, <code>CreateState</code>, <code>Play</code>, <code>Pause/Resume/Stop</code>, <code>Update</code>, <code>Sample</code>.</td></tr>
+<tr><td><code>AnimationStateMachine</code></td><td>Named states and conditions/transitions.</td></tr>
+<tr><td><code>Skeleton/Animator</code></td><td><code>SetSkeleton</code>, <code>Play</code>, final matrices and bone attachments.</td></tr>
+<tr><td><code>AnimationBlender</code></td><td>Additive/override/multiplicative layers with bone masks.</td></tr>
+</table></div></section>
+
+<section id="render"><h2>Graphics and RenderGraph</h2>
+<div class="class"><h3><span class="type">Mono3DGameEngine.Graphics.RenderGraph</span></h3>
+<pre><code>RenderResourceHandle CreateResource(string name,RenderResourceType type);
+RenderPass AddPass(string name,Action execute=null);
+void RecordDrawCall(string passName,int count=1);
+RenderGraphStatistics Compile();
+RenderGraphStatistics CompileAndExecute();
+void ResetFrame();</code></pre>
+<p>RenderPass methods: <code>ReadsResource(handle)</code>, <code>WritesResource(handle)</code>. Resource types: Texture, RenderTarget, DepthStencil, Buffer.</p>
+</div></section>
+
+<section id="visual"><h2>Visual scripting</h2>
+<div class="class"><h3>XML loader and component</h3>
+<pre><code>VisualScript VisualScriptXml.Load(string xml);
+VisualScript VisualScriptXml.LoadFile(string path);
+string VisualScriptXml.Save(VisualScript script);
+
+VisualScriptComponent component = gameObject.AddComponent&lt;VisualScriptComponent&gt;();
+component.LoadXml(string xml);
+component.LoadXmlFile(string path);
+component.Reload();</code></pre>
+<p>The XML schema is <code>docs/visual-script.xsd</code>. A conforming graph root is <code>&lt;VisualScript name="..."&gt;</code>; sections are Variables, Nodes, Connections, PinDefaults.</p>
+<table><tr><th>Node types</th><th>Purpose</th></tr><tr><td><code>OnStartNode, OnUpdateNode</code></td><td>Event entry points.</td></tr><tr><td><code>BranchNode, SequenceNode, ForLoopNode</code></td><td>Flow control.</td></tr><tr><td><code>Add/Subtract/Multiply/DivideNode</code></td><td>Float math.</td></tr><tr><td><code>GreaterThan/LessThan/EqualsNode</code></td><td>Boolean comparisons.</td></tr><tr><td><code>Get/SetVariableNode</code></td><td>Graph variables.</td></tr><tr><td><code>Make/BreakVector3Node</code></td><td>Vector construction/decomposition.</td></tr><tr><td><code>PrintNode</code></td><td>Debug output.</td></tr></table>
+</div></section>
+
+<section id="plugins"><h2>Plugins</h2>
+<div class="class"><h3><span class="type">PluginManager and PluginContext</span></h3>
+<pre><code>manager.LoadPlugin(IPlugin plugin,PluginPriority priority=Normal);
+manager.InitializePlugins(); manager.UpdatePlugins(float deltaTime);
+manager.GetPlugin&lt;T&gt;(); manager.UnloadPlugin(string id);
+context.RegisterService&lt;T&gt;(string name,T service);
+context.GetService&lt;T&gt;(string name);</code></pre>
+</div>
+<div class="class"><h3>Marketplace</h3>
+<pre><code>Task&lt;IReadOnlyList&lt;MarketplaceAsset&gt;&gt; SearchAsync(string provider,string query,int limit=20,...);
+Task&lt;string&gt; DownloadAssetAsync(MarketplaceAsset asset,string destinationDirectory,...);</code></pre>
+</div>
+<div class="class"><h3>ComfyUI</h3>
+<pre><code>Task&lt;ComfyGenerationResult&gt; GenerateAsync(JsonElement workflow,...);
+ComfyGenerationResult: PromptId,Status,Bytes,FileName,MimeType.</code></pre>
+<p>Plugin IDs: <code>comfy-image-generation</code>, <code>comfy-material-generation</code>, <code>comfy-object-generation</code>. Set shared key <code>ComfyUIServerUrl</code>.</p>
+</div>
+<div class="class"><h3>Streamed video</h3>
+<pre><code>void LoadSource(VideoSource source);
+bool Play(string sourceId); void Pause/Resume/Stop();
+void SetVolume(int); void Seek(long milliseconds);
+bool TakeSnapshot(string outputPath,uint width=1280,uint height=720);
+VideoSource: Id,Kind,Location; Kind=LocalFile,HttpUrl,LiveStream.</code></pre>
+</div></section>
+
+<section id="package"><h2>Packages and authoring</h2>
+<div class="class"><h3>GamePackageReader</h3>
+<pre><code>GamePackageReader.Open(Stream packageStream, bool leaveOpen=false);
+Stream OpenRead(string path);
+bool TryResolveContentPath(string logicalPath,string target,out string packagePath);</code></pre>
+</div>
+<div class="class"><h3>GameAuthoringService</h3>
+<pre><code>CreateScene; AddGameObject; UpdateGameObject; RemoveGameObject;
+AddGameObjectComponent; CreateScript; AddAsset; Pack; Build("desktop",...)</code></pre>
+</div></section>
+
+<section id="xml"><h2>Visual-script XML example</h2>
+<p><a href="visual-script.xsd">XSD</a> · <a href="examples/agent-visual-script.xml">Example</a></p>
+<pre><code>&lt;VisualScript name="Agent Graph"&gt;
+  &lt;Variables&gt;&lt;Variable name="Speed" type="float" value="2.5" /&gt;&lt;/Variables&gt;
+  &lt;Nodes&gt;&lt;Node id="start" type="OnStartNode" /&gt;&lt;/Nodes&gt;
+  &lt;Connections /&gt;&lt;PinDefaults /&gt;
+&lt;/VisualScript&gt;</code></pre>
+</section>
+</main></body></html>

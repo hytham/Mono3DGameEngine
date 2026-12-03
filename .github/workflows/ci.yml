@@ -1,0 +1,37 @@
+name: Mono3DGameEngine CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 6
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 6.0.x
+
+      - name: Restore
+        run: dotnet restore Mono3DGameEngine.sln
+
+      - name: Build
+        run: dotnet build Mono3DGameEngine.sln --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test Mono3DGameEngine.GamePackage.Tests/Mono3DGameEngine.GamePackage.Tests.csproj --configuration Release --no-build --logger "trx;LogFileName=test-results.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: Mono3DGameEngine.GamePackage.Tests/TestResults/test-results.trx

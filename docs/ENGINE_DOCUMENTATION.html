@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mono3D Game Engine Documentation</title>
+<style>
+:root{--bg:#0b1020;--panel:#131a2e;--text:#dce6ff;--muted:#9cadcf;--accent:#62d4ff;--green:#7ee2a8;--border:#293452}*{box-sizing:border-box}body{margin:0;font-family:Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}header{padding:48px 6%;border-bottom:1px solid var(--border);background:linear-gradient(135deg,#10172b,#172342)}nav{position:fixed;left:0;top:0;width:250px;height:100vh;padding:24px 18px;overflow:auto;border-right:1px solid var(--border);background:#0e1528}nav a{display:block;color:var(--muted);text-decoration:none;padding:5px 8px;border-radius:5px}nav a:hover{color:#fff;background:#1a2440}main{margin-left:250px;max-width:1100px;padding:32px 56px 80px}h1{font-size:42px;margin:0 0 8px}h2{margin-top:48px;border-bottom:1px solid var(--border);padding-bottom:8px}h3{color:var(--accent);margin-top:28px}.badge{display:inline-block;padding:3px 9px;border:1px solid var(--border);border-radius:999px;color:var(--green);font-size:13px}.card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:18px;margin:14px 0}code,pre{font-family:Cascadia Code,Consolas,monospace}pre{overflow:auto;background:#080c18;border:1px solid var(--border);border-radius:8px;padding:16px}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{text-align:left;border:1px solid var(--border);padding:8px;vertical-align:top}th{background:#19233d}.warning{border-left:4px solid #f5c451}.ok{border-left:4px solid #7ee2a8}.api{color:#70e1ff}@media(max-width:900px){nav{position:static;width:auto;height:auto}main{margin:0;padding:24px}}
+</style>
+</head>
+<body>
+<nav>
+<strong>Mono3D Engine</strong>
+<a href="#overview">Overview</a><a href="#quickstart">Quick start</a>
+<a href="#architecture">Architecture</a><a href="#runtime">Runtime</a>
+<a href="#scene">Scenes and prefabs</a><a href="#visual">Visual scripting</a>
+<a href="#physics">Physics</a><a href="#animation">Animation</a><a href="#graphics">Graphics</a>
+<a href="#audio-video">Audio and video</a><a href="#generation">Generation plugins</a>
+<a href="#marketplace">Marketplace</a><a href="#networking">Networking and AI</a>
+<a href="#authoring">Authoring and packages</a><a href="#testing">Testing and CI</a>
+<a href="AGENT_API_REFERENCE.html">Agent API Reference</a>
+</nav>
+<main>
+<header>
+<h1>Mono3D Game Engine</h1>
+<p>Comprehensive human-readable documentation for Runtime, authoring, plugins, and package workflows.</p>
+<span class="badge">DesktopGL / .NET 6 foundation</span>
+</header>
+
+<section id="overview"><h2>Overview</h2>
+<p>Mono3DGameEngine is a modular MonoGame-based 3D engine with scene ownership, components, transforms, physics, animation, visual/Lua scripting, packages, an authoring CLI, and a desktop Player.</p>
+<div class="card ok"><strong>What is available now</strong><br>Game loop, component lifecycle, scenes, additive/async scene loading, physics, animation, Lua via MoonSharp, visual graph XML, ECS foundation, jobs, logging, packages, plugin manager, ComfyUI generation plugins, marketplace loading, and streamed video playback.</div>
+<div class="card warning"><strong>Not yet AAA-certified</strong><br>PBR, GPU skinning, full collision solver, navigation meshes, visual editor, robust asset cooker, accessibility, multiplayer authority, and platform certification require separate production programs.</div>
+</section>
+
+<section id="quickstart"><h2>Quick start</h2>
+<h3>Minimal game</h3>
+<pre><code>using Mono3DGameEngine.Game;
+using Mono3DGameEngine.Scene;
+
+public sealed class MyGame : GameBase
+{
+    protected override void Initialize()
+    {
+        base.Initialize();
+        var scene = new MainScene();
+        SceneManager.RegisterScene("Main", scene);
+        SceneManager.LoadScene("Main");
+    }
+}
+
+public sealed class MainScene : Scene
+{
+}</code></pre>
+<h3>Run a package</h3>
+<pre><code>Mono3DGameEngine.Player &lt;full-path-to-package.m3dgame&gt;</code></pre>
+</section>
+
+<section id="architecture"><h2>Architecture</h2>
+<table><thead><tr><th>Project</th><th>Responsibility</th></tr></thead><tbody>
+<tr><td><code>Mono3DGameEngine.Runtime</code></td><td>Core runtime, graphics, physics, animation, scripting, jobs, ECS, plugins.</td></tr>
+<tr><td><code>Mono3DGameEngine.GamePackage</code></td><td>Package manifest, archive reader/writer, validation, target content resolution.</td></tr>
+<tr><td><code>Mono3DGameEngine.GameStudio.Core</code></td><td>Project and scene authoring operations.</td></tr>
+<tr><td><code>Mono3DGameEngine.Player</code></td><td>Desktop package launcher and package scene loader.</td></tr>
+<tr><td><code>Mono3DGameEngine.GamePackage.Tests</code></td><td>Persistent engine, package, Runtime, and plugin contract tests.</td></tr>
+</tbody></table>
+</section>
+
+<section id="runtime"><h2>Runtime</h2>
+<h3>GameBase</h3>
+<p><code>GameBase</code> owns the MonoGame host, SceneManager, ResourceManager, JobSystem, and EngineDiagnostics. Update jobs are drained before scene updates.</p>
+<h3>Jobs</h3>
+<pre><code>JobHandle&lt;byte[]&gt; job = Jobs.Schedule(
+    token =&gt; ReadAsset(token), JobPriority.High);
+
+job.Task.ContinueWith(task =&gt;
+    Jobs.PostToMainThread(() =&gt; ApplyResult(task.Result)),
+    TaskScheduler.Default);</code></pre>
+<p>Worker actions must observe cancellation. Priority scheduling is non-preemptive. Dispatch callbacks execute only from the thread that created and drains the queue.</p>
+<h3>Diagnostics</h3>
+<pre><code>Diagnostics.Configuration.TargetFps = 120;
+Diagnostics.Logger.Info("Gameplay", "Wave started");
+Diagnostics.CaptureCrash(exception, "UnhandledGameplayException");
+string report = Diagnostics.ExportHistoryJson();</code></pre>
+</section>
+
+<section id="scene"><h2>Scenes and prefabs</h2>
+<h3>Ownership</h3>
+<p>A GameObject belongs to at most one Scene. Destroyed objects cannot be reused or added. Component initialization and destruction are guarded; cleanup failures are aggregated.</p>
+<h3>Additive and async scenes</h3>
+<pre><code>await SceneManager.LoadSceneAsync("Dungeon", async token =&gt; {
+    return await LoadDungeonAsync(token);
+});
+
+await SceneManager.LoadAdditiveSceneAsync("Weather", LoadWeatherAsync);
+await SceneManager.UnloadAdditiveSceneAsync("Weather");</code></pre>
+<h3>Serialization</h3>
+<pre><code>string json = SceneSerializer.Serialize(scene);
+Scene restored = SceneSerializer.Deserialize(json);
+Prefab prefab = SceneSerializer.SerializePrefab(rootObject);
+GameObject instance = prefab.Instantiate(targetScene);</code></pre>
+</section>
+
+<section id="visual"><h2>Visual scripting</h2>
+<p>Visual graphs can be created in code or authored as XML. XML graphs are human-readable and agent-friendly and can be loaded by a <code>VisualScriptComponent</code> attached to a GameObject.</p>
+<h3>XML format</h3>
+<pre><code>&lt;VisualScript name="Agent Graph"&gt;
+  &lt;Variables&gt;
+    &lt;Variable name="Speed" type="float" value="2.5" /&gt;
+  &lt;/Variables&gt;
+  &lt;Nodes&gt;
+    &lt;Node id="start" type="OnStartNode" x="40" y="40" /&gt;
+    &lt;Node id="print" type="PrintNode" x="240" y="40" /&gt;
+  &lt;/Nodes&gt;
+  &lt;Connections&gt;
+    &lt;Connection source="start" sourcePin="Out" target="print" targetPin="In" /&gt;
+  &lt;/Connections&gt;
+  &lt;PinDefaults&gt;
+    &lt;Pin node="print" pin="Message" type="string" value="Loaded" /&gt;
+  &lt;/PinDefaults&gt;
+&lt;/VisualScript&gt;</code></pre>
+<h3>Load and attach</h3>
+<pre><code>var graph = gameObject.AddComponent&lt;VisualScriptComponent&gt();
+graph.LoadXmlFile("scripts/agent-visual-graph.xml");
+// Component initializes automatically once it has been initialized on the GameObject.
+graph.Reload();</code></pre>
+<p>The XML schema is <code>docs/visual-script.xsd</code>. Supported nodes include start/update events, branch/sequence/loop flow, math/comparison, variables, Vector3, and print.</p>
+</section>
+
+<section id="physics"><h2>Physics</h2>
+<p>PhysicsWorld supports fixed-step stepping, box/sphere colliders, trigger and collision events, raycasts, overlap queries, sphere/box casts, 32 collision layers, bidirectional collision masks, friction/restitution, and a uniform-grid broadphase.</p>
+<pre><code>world.Raycast(ray, out RaycastHit hit, 100f, 1u &lt;&lt; 3);
+var hits = world.OverlapSphere(new BoundingSphere(position, 5f), 1u &lt;&lt; 2);
+world.SphereCast(origin, radius, direction, out hit, 50f);
+world.BoxCast(box, direction, out hit, 50f);</code></pre>
+</section>
+
+<section id="animation"><h2>Animation</h2>
+<p>AnimationClip/BoneAnimation provide keyframes and looping; AnimationController/StateMachine provide states, transitions, speed, completion events, and crossfades. Skeleton/Animator/AnimationBlender provide hierarchy, bind matrices, masks, bone attachments, and layer composition.</p>
+</section>
+
+<section id="graphics"><h2>Graphics</h2>
+<p>Camera, primitive and mesh renderers, lights, materials, shaders, terrain, particles, and a CPU RenderGraph are available. RenderGraph resources and passes are dependency-scheduled and validated for undeclared resources, duplicate writers, cycles, and draw-call accounting.</p>
+</section>
+
+<section id="audio-video"><h2>Audio and video</h2>
+<h3>Audio</h3>
+<p>The audio plugin provides MonoGame sound/music playback, 3D emitters/listener concepts, fades, channels, and plugin settings.</p>
+<h3>Streamed and live video</h3>
+<p><code>StreamedVideoPlayerPlugin</code> uses LibVLC and supports local files, HTTP/HTTPS/HLS/DASH sources, and live RTSP/HTTP streams.</p>
+<pre><code>var video = context.PluginManager.GetPlugin&lt;StreamedVideoPlayerPlugin&gt;();
+video.LoadSource(new VideoSource("intro", VideoSourceKind.LocalFile, "Media/Intro.mp4"));
+video.LoadSource(new VideoSource("live", VideoSourceKind.LiveStream, "rtsp://camera.example/live"));
+video.Play("live");
+video.SetVolume(80);
+video.Seek(15000);
+video.TakeSnapshot("captures/live.png");</code></pre>
+</section>
+
+<section id="generation"><h2>ComfyUI generation plugins</h2>
+<table><thead><tr><th>Plugin ID</th><th>Purpose</th></tr></thead><tbody>
+<tr><td><code>comfy-image-generation</code></td><td>Submit image-generation workflows and retrieve generated files.</td></tr>
+<tr><td><code>comfy-material-generation</code></td><td>Generate texture and PBR material outputs through ComfyUI workflows.</td></tr>
+<tr><td><code>comfy-object-generation</code></td><td>Generate GLB/GLTF/OBJ or workflow-specific mesh outputs.</td></tr>
+</tbody></table>
+<pre><code>context.SetSharedData("ComfyUIServerUrl", "http://127.0.0.1:8188");
+var image = context.PluginManager.GetPlugin&lt;ComfyImageGenerationPlugin&gt;();
+ComfyGenerationResult result = await image.GenerateImageAsync(workflowJson);
+await File.WriteAllBytesAsync($"Generated/{result.FileName}", result.Bytes);</code></pre>
+<p>Plugins submit the caller-supplied ComfyUI workflow JSON to <code>/prompt</code>, poll <code>/history/{prompt_id}</code>, and download outputs through <code>/view</code>. Workflows define models, samplers, prompts, and node graph.</p>
+</section>
+
+<section id="marketplace"><h2>Marketplace plugin</h2>
+<p><code>marketplace-assets</code> provides provider registration and safe direct downloads. Built-in providers include Poly Haven, Kenney, and OpenGameArt discovery adapters. Downloads create a license sidecar and block explicitly unknown/proprietary licenses when verification is enabled.</p>
+<pre><code>var marketplace = context.PluginManager.GetPlugin&lt;MarketplacePlugin&gt;();
+var assets = await marketplace.SearchAsync("Poly Haven", "brick", 20);
+string path = await marketplace.DownloadAssetAsync(assets[0], "Assets/Downloaded");</code></pre>
+</section>
+
+<section id="networking"><h2>Networking and AI</h2>
+<p>The TCP network plugin provides connection/message primitives. AI provider interfaces support mock, Ollama, OpenAI-compatible, and Anthropic-compatible implementations. These remain provider integrations, not authoritative multiplayer or production AI safety systems.</p>
+</section>
+
+<section id="authoring"><h2>Authoring and packages</h2>
+<p>Create projects and scenes through GameStudio Core/CLI. Assets and scripts are validated and archived to <code>.m3dgame</code>. Desktop builds support Lua packages now. Scene JSON is validated before loading.</p>
+<pre><code>gameproject create --directory C:\Games\MyGame
+gameproject scene create Main --entry
+gameproject script create scripts/logic.lua
+gameproject build desktop C:\Games\MyGame C:\Output\MyGame.m3dgame</code></pre>
+</section>
+
+<section id="testing"><h2>Testing and CI</h2>
+<ul><li>Full solution build.</li><li>Persistent Runtime and package tests through Visual Studio Test Explorer or dotnet test.</li><li>Windows GitHub Actions restore, Release build, test, and TRX artifact.</li><li>Run <code>git diff --check</code> before review.</li></ul>
+</section>
+</main>
+</body>
+</html>

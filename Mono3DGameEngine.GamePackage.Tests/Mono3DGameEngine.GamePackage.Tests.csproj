@@ -17,5 +17,6 @@
   <ItemGroup>
     <ProjectReference Include="../Mono3DGameEngine.GamePackage/Mono3DGameEngine.GamePackage.csproj" />
     <ProjectReference Include="../Mono3DGameEngine.GameStudio.Core/Mono3DGameEngine.GameStudio.Core.csproj" />
+    <ProjectReference Include="..\Mono3DGameEngine\Mono3DGameEngine.Runtime.csproj" />
   </ItemGroup>
 </Project>
