@@ -215,37 +215,16 @@ public static class GameAuthoringService
 
     public static string AddAsset(string projectDirectory, string sourceFile, string? assetPath = null)
     {
-        GameProject project = GameProjectService.LoadAndValidate(projectDirectory);
         string source = Path.GetFullPath(sourceFile);
-        if (!File.Exists(source))
-            throw new FileNotFoundException($"Asset source '{source}' does not exist.", source);
-        if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0)
-            throw new IOException("Asset source cannot be a symbolic link or reparse point.");
-
         string relative = string.IsNullOrWhiteSpace(assetPath) ? Path.GetFileName(source) : assetPath;
-        string packagePath = NormalizeAssetOrScriptPath(relative, "assets/common", null);
-        string destination = ResolveProjectFile(project.RootDirectory, packagePath);
-        if (File.Exists(destination))
-            throw new IOException($"Asset '{packagePath}' already exists.");
-
-        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        string temporaryPath = $"{destination}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            File.Copy(source, temporaryPath);
-            File.Move(temporaryPath, destination);
-        }
-        finally
-        {
-            if (File.Exists(temporaryPath))
-                File.Delete(temporaryPath);
-        }
-        return packagePath;
+        GameAsset asset = AssetCatalogService.Import(projectDirectory, source, relative);
+        return asset.PackagePath;
     }
 
     public static (string OutputPath, int FileCount) Pack(string projectDirectory, string outputPath)
     {
         GameProject project = GameProjectService.LoadAndValidate(projectDirectory);
+        AssetCatalogService.Validate(project);
         string result = WritePackage(project, outputPath, "Package");
         return (result, project.Files.Count);
     }
@@ -256,6 +235,7 @@ public static class GameAuthoringService
             throw new GamePackageException($"Target '{target}' is not supported. Available targets: desktop.");
 
         GameProject project = GameProjectService.LoadAndValidate(projectDirectory);
+        AssetCatalogService.Validate(project);
 
         foreach (GameProjectFile file in project.Files.Where(file => file.Kind == GamePackageFileKinds.Content))
         {

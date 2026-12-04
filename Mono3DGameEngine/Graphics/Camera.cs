@@ -1,3 +1,4 @@
+using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Mono3DGameEngine.Core;
@@ -14,9 +15,12 @@ public class Camera : Scene.Component
     private float _farPlane = 1000f;
     private Matrix _viewMatrix;
     private Matrix _projectionMatrix;
+    private BoundingFrustum _viewFrustum;
     private bool _viewDirty = true;
     private bool _projectionDirty = true;
-    
+    private bool _frustumDirty = true;
+    private float _lastAspectRatio = float.NaN;
+
     public static Camera Main { get; set; }
     
     public float FieldOfView
@@ -24,8 +28,12 @@ public class Camera : Scene.Component
         get => _fieldOfView;
         set
         {
+            if (!float.IsFinite(value) || value <= 0f || value >= MathHelper.Pi)
+                throw new ArgumentOutOfRangeException(nameof(value), "Field of view must be finite and between 0 and PI radians.");
+
             _fieldOfView = value;
             _projectionDirty = true;
+            _frustumDirty = true;
         }
     }
     
@@ -34,8 +42,12 @@ public class Camera : Scene.Component
         get => _nearPlane;
         set
         {
+            if (!float.IsFinite(value) || value <= 0f || value >= FarPlane)
+                throw new ArgumentOutOfRangeException(nameof(value), "Near plane must be finite, positive, and less than the far plane.");
+
             _nearPlane = value;
             _projectionDirty = true;
+            _frustumDirty = true;
         }
     }
     
@@ -44,8 +56,12 @@ public class Camera : Scene.Component
         get => _farPlane;
         set
         {
+            if (!float.IsFinite(value) || value <= NearPlane)
+                throw new ArgumentOutOfRangeException(nameof(value), "Far plane must be finite and greater than the near plane.");
+
             _farPlane = value;
             _projectionDirty = true;
+            _frustumDirty = true;
         }
     }
     
@@ -65,14 +81,32 @@ public class Camera : Scene.Component
     {
         get
         {
-            if (_projectionDirty)
-            {
-                UpdateProjectionMatrix();
-            }
+            float aspectRatio = GetAspectRatio();
+            if (_projectionDirty || aspectRatio != _lastAspectRatio)
+                UpdateProjectionMatrix(aspectRatio);
             return _projectionMatrix;
         }
     }
-    
+
+    /// <summary>
+    /// Cached world-space visibility frustum matching the current view and projection matrices.
+    /// </summary>
+    public BoundingFrustum ViewFrustum
+    {
+        get
+        {
+            Matrix view = ViewMatrix;
+            Matrix projection = ProjectionMatrix;
+            if (_frustumDirty)
+            {
+                _viewFrustum = new BoundingFrustum(view * projection);
+                _frustumDirty = false;
+            }
+
+            return _viewFrustum;
+        }
+    }
+
     public override void Initialize()
     {
         if (Main == null)
@@ -81,12 +115,13 @@ public class Camera : Scene.Component
         }
         
         UpdateViewMatrix();
-        UpdateProjectionMatrix();
+        UpdateProjectionMatrix(GetAspectRatio());
     }
     
     public override void Update(GameTime gameTime)
     {
         _viewDirty = true; // Always update view matrix as transform may have changed
+        _frustumDirty = true;
     }
     
     private void UpdateViewMatrix()
@@ -97,17 +132,29 @@ public class Camera : Scene.Component
         
         _viewMatrix = Matrix.CreateLookAt(position, target, up);
         _viewDirty = false;
+        _frustumDirty = true;
     }
     
-    private void UpdateProjectionMatrix()
+    private float GetAspectRatio()
+    {
+        GraphicsDevice graphicsDevice = EngineServices.GraphicsDevice;
+        if (graphicsDevice != null && graphicsDevice.Viewport.Width > 0 && graphicsDevice.Viewport.Height > 0)
+            return (float)graphicsDevice.Viewport.Width / graphicsDevice.Viewport.Height;
+
+        return Screen.Width > 0 && Screen.Height > 0 ? Screen.AspectRatio : 1f;
+    }
+
+    private void UpdateProjectionMatrix(float aspectRatio)
     {
         _projectionMatrix = Matrix.CreatePerspectiveFieldOfView(
             _fieldOfView,
-            Screen.AspectRatio,
+            aspectRatio,
             _nearPlane,
             _farPlane
         );
+        _lastAspectRatio = aspectRatio;
         _projectionDirty = false;
+        _frustumDirty = true;
     }
     
     /// <summary>
@@ -142,5 +189,11 @@ public class Camera : Scene.Component
     {
         Viewport viewport = new Viewport(0, 0, Screen.Width, Screen.Height);
         return viewport.Project(worldPoint, ProjectionMatrix, ViewMatrix, Matrix.Identity);
+    }
+
+    public override void Destroy()
+    {
+        if (ReferenceEquals(Main, this))
+            Main = null;
     }
 }

@@ -155,6 +155,7 @@ public static class GameProjectService
     public static GameProjectValidationResult Validate(string projectDirectory)
     {
         GameProject project = LoadAndValidate(projectDirectory);
+        AssetCatalogService.Validate(project);
         return new GameProjectValidationResult(
             project.RootDirectory,
             project.Metadata.Game.Id,
@@ -212,6 +213,8 @@ public static class GameProjectService
                 string packagePath = Path.GetRelativePath(projectRoot, entryPath)
                     .Replace(Path.DirectorySeparatorChar, '/')
                     .Replace(Path.AltDirectorySeparatorChar, '/');
+                if (string.Equals(packagePath, AssetCatalogService.CatalogFileName, StringComparison.OrdinalIgnoreCase))
+                    continue;
                 result.Add(new GameProjectFile(entryPath, packagePath, GetFileKind(packagePath)));
             }
         }

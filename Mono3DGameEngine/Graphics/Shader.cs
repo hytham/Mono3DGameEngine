@@ -26,45 +26,73 @@ public class Shader
     /// </summary>
     public void SetParameter(string name, object value)
     {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("Shader parameter name cannot be empty.", nameof(name));
+
         _parameters[name] = value;
-        
-        // Try to set the parameter on the effect
-        var param = Effect?.Parameters[name];
-        if (param != null)
+        SetEffectParameter(Effect, name, value);
+    }
+
+    internal void ApplyTo(Effect effect)
+    {
+        if (effect == null)
+            throw new ArgumentNullException(nameof(effect));
+
+        foreach (KeyValuePair<string, object> parameter in _parameters)
+            SetEffectParameter(effect, parameter.Key, parameter.Value);
+    }
+
+    internal static void SetEffectTextureParameter(Effect effect, string name, Texture texture)
+    {
+        EffectParameter parameter = effect?.Parameters[name];
+        if (parameter != null)
+            parameter.SetValue(texture);
+    }
+
+    internal static void SetEffectParameter(Effect effect, string name, object value)
+    {
+        EffectParameter parameter = effect?.Parameters[name];
+        if (parameter == null)
+            return;
+
+        switch (value)
         {
-            switch (value)
-            {
-                case bool b:
-                    param.SetValue(b);
-                    break;
-                case int i:
-                    param.SetValue(i);
-                    break;
-                case float f:
-                    param.SetValue(f);
-                    break;
-                case Vector2 v2:
-                    param.SetValue(v2);
-                    break;
-                case Vector3 v3:
-                    param.SetValue(v3);
-                    break;
-                case Vector4 v4:
-                    param.SetValue(v4);
-                    break;
-                case Matrix m:
-                    param.SetValue(m);
-                    break;
-                case Texture2D t:
-                    param.SetValue(t);
-                    break;
-                case Color c:
-                    param.SetValue(c.ToVector4());
-                    break;
-            }
+            case bool boolean:
+                parameter.SetValue(boolean);
+                break;
+            case int integer:
+                parameter.SetValue(integer);
+                break;
+            case float scalar:
+                parameter.SetValue(scalar);
+                break;
+            case Vector2 vector2:
+                parameter.SetValue(vector2);
+                break;
+            case Vector3 vector3:
+                parameter.SetValue(vector3);
+                break;
+            case Vector4 vector4:
+                parameter.SetValue(vector4);
+                break;
+            case Vector4[] vector4Array:
+                parameter.SetValue(vector4Array);
+                break;
+            case float[] floatArray:
+                parameter.SetValue(floatArray);
+                break;
+            case Matrix matrix:
+                parameter.SetValue(matrix);
+                break;
+            case Texture2D texture:
+                parameter.SetValue(texture);
+                break;
+            case Color color:
+                parameter.SetValue(color.ToVector4());
+                break;
         }
     }
-    
+
     /// <summary>
     /// Get a shader parameter
     /// </summary>

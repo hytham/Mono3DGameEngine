@@ -29,16 +29,18 @@ A checked baseline feature must still satisfy the quality, performance, platform
 
 ## 2. Rendering and visual quality
 
-- [x] **BASELINE** Basic mesh/primitive rendering, camera matrices, and MonoGame effect integration.
+- [x] **BASELINE** Basic mesh/primitive rendering, camera matrices, and MonoGame effect integration; camera projection validates clip/FOV settings and refreshes for the live viewport aspect ratio.
 - [x] **BASELINE** Material data model, material presets, and custom-effect/shader hooks.
-- [ ] **PARTIAL** Production physically based rendering (PBR): consistent metallic/roughness workflow, texture inputs, color spaces, and validated lighting response. Current material fields do not by themselves establish a complete PBR pipeline.
-- [ ] **PARTIAL** Shadow support: renderer/light flags exist, but a complete shadow-map pipeline, filtering, and quality controls were not found.
-- [ ] **PARTIAL** RenderGraph resource/pass declarations, dependency ordering, validation, cycle detection, execution, and draw-call counters exist; GPU allocation, forward/deferred tiers, culling, batching, and instancing remain.
-- [ ] **REMAINING** HDR pipeline, exposure, tone mapping, color grading, anti-aliasing, and display/color-management validation.
+- [ ] **PARTIAL** Player includes a compiled DesktopGL forward metallic/roughness shader with GGX direct lighting, base/derivative-based normal/specular/emissive maps, and sRGB transfer; the ResourceManager exposes it. It supports up to three directional and four each point/spot lights. Calibrated reference-scene validation, HDR, and renderer-wide color-management controls remain.
+- [ ] **PARTIAL** Scene ambient/directional lights feed BasicEffect; the built-in PBR effect additionally consumes bounded point/spot lights and one camera-centered 1024x1024 directional shadow map from a light marked `CastShadows`. Shadow filtering, cascades, stable fitting, configurable quality/bias, and BasicEffect receiving remain.
+- [ ] **PARTIAL** RenderGraph resource/pass declarations, dependency ordering, validation, cycle detection, execution, and draw-call counters exist; GPU allocation and forward/deferred tiers remain.
+- [ ] **PARTIAL** MonoGame GraphicsDeviceManager exposes a preferred multisampling option; the built-in PBR effect has ACES-style tone mapping and shader exposure, but floating-point HDR targets, color grading, temporal/post-process anti-aliasing, and display/color-management validation remain.
 - [ ] **REMAINING** Global illumination, reflection probes, ambient occlusion, decals, volumetrics, and other advanced lighting effects as product requirements.
-- [ ] **REMAINING** Frustum/occlusion culling, GPU instancing, batching, LOD selection, and draw-call/per-frame budgets.
-- [ ] **REMAINING** Production skeletal-mesh GPU skinning and a tested import-to-render animation pipeline.
+- [ ] **PARTIAL** Conservative CPU frustum culling is applied to mesh and primitive renderers, with per-renderer visible/culled counters. Opaque renderers draw before transparent renderers; transparent draws sort back-to-front and use alpha blending/depth-read while restoring caller state. Two-sided materials disable face culling. Occlusion culling, GPU instancing, batching, LOD selection, and engine-wide draw-call budgets remain.
+- [ ] **PARTIAL** Static model bone hierarchy transforms are applied to mesh rendering; animated GPU skinning and a tested import-to-render animation pipeline remain.
 - [ ] **REMAINING** Texture/mesh streaming, GPU resource lifetime management, device-loss handling, and graphics-memory budgets.
+- [ ] **REMAINING** Vulkan graphics backend: Runtime currently targets MonoGame DesktopGL/OpenGL; Vulkan device/swapchain, shader, resource, presentation, and renderer integration are not implemented.
+- [ ] **REMAINING** CUDA compute backend and Vulkan/CUDA resource interop. CUDA is a compute API, not a graphics presentation backend; hardware/runtime capability checks, interop, and a tested fallback path are absent.
 - [ ] **REMAINING** Renderer validation across supported GPUs/drivers, resolutions, refresh rates, and graphics backends.
 - [ ] **REMAINING** RenderDoc/PIX-friendly capture labels, GPU timing, frame debugger, and visual regression tests.
 
@@ -46,10 +48,10 @@ A checked baseline feature must still satisfy the quality, performance, platform
 
 - [x] **BASELINE** MonoGame content/resource loading and a resource manager are present.
 - [x] **BASELINE** Game project/package validation and `.m3dgame` archive read/write tooling are present.
-- [ ] **PARTIAL** Supported asset formats and import workflows: the repository has content-pipeline integration, but a complete, documented, versioned importer/cooker pipeline was not established by this review.
-- [ ] **REMAINING** Reproducible asset cooking, platform-specific conversion/compression, dependency tracking, and incremental builds.
-- [ ] **REMAINING** Stable asset identifiers, redirects/renames, metadata, source-control-safe import settings, and reimport determinism.
-- [ ] **REMAINING** Asset validation for scale, units, skeletons, materials, texture limits, naming, and budgets before runtime.
+- [ ] **PARTIAL** Asset import copies source files safely into `assets/common/` and desktop builds validate XNB content paths; there is no versioned format-specific importer or conversion pipeline yet.
+- [ ] **PARTIAL** Packages are written deterministically and imported assets are tracked by SHA-256; platform-specific cooking/compression, dependency graphs, and incremental conversion builds remain.
+- [ ] **PARTIAL** Imported assets receive persistent IDs, project catalog metadata, rename redirects, and hash validation; source-specific import settings, automatic reimport, and migration workflows remain.
+- [ ] **PARTIAL** Catalog validation checks safe asset paths, unique IDs/paths, content presence, size, hashes, and redirect targets; format-level scale/units/skeleton/material/texture-limit and budget validation remain.
 - [ ] **REMAINING** Addressable/on-demand assets, bundle/chunk delivery, patching, and memory-residency controls.
 - [ ] **REMAINING** Production localization pipeline for text, fonts, audio, subtitles, and locale-specific assets.
 
@@ -165,6 +167,6 @@ A checked baseline feature must still satisfy the quality, performance, platform
 
 ## Review evidence and limits
 
-The review inspected repository documentation and the Runtime, GameStudio Core, GamePackage, Player, plugin, and test-project structure. Verification on 2026-12-03 included a full solution build and 64 passing tests, including persistent Runtime ECS, physics, scene, animation, Lua, job-system, scene/prefab/additive/async-scene serialization, API compatibility, diagnostics, and render graph tests, plus XML visual-script, marketplace, ComfyUI plugin, and streamed-video integration tests. Relevant evidence includes `Mono3DGameEngine\Game\GameBase.cs`, `Graphics\Renderers.cs`, `Graphics\Material.cs`, `Physics\Physics.cs`, `Animation\`, `Terrain\Terrain.cs`, `Terrain\TerrainChunk.cs`, `Scripting\Lua\LuaScript.cs`, `Plugins\Common\VideoPlayerPlugin.cs`, `Plugins\Common\AudioPlayerPlugin.cs`, `Plugins\Common\NetworkPlugin.cs`, `Plugins\Common\UISystemPlugin.cs`, `Mono3DGameEngine.GameStudio.Core\GameAuthoringService.cs`, `Mono3DGameEngine.Player\PackageSceneLoader.cs`, and `Mono3DGameEngine.GamePackage.Tests\Mono3DGameEngine.GamePackage.Tests.csproj`.
+The review inspected repository documentation and the Runtime, GameStudio Core, GamePackage, Player, plugin, and test-project structure. Verification on 2026-12-03 included a full solution build (including MonoGame MGCB compilation of `Mono3DGameEngine.Player\Content\Effects\ForwardPbr.fx`) and 79 passing tests, including rendering camera/culling/queue/material regressions, Runtime ECS, physics, scene, animation, Lua, job-system, serialization, API compatibility, diagnostics, render graph, XML visual-script, marketplace, ComfyUI, and streamed-video tests. Relevant evidence includes `Mono3DGameEngine\Game\GameBase.cs`, `Graphics\Renderers.cs`, `Graphics\Material.cs`, `Graphics\SceneLighting.cs`, `Mono3DGameEngine.Player\Content\Effects\ForwardPbr.fx`, `Physics\Physics.cs`, `Animation\`, `Terrain\Terrain.cs`, `Terrain\TerrainChunk.cs`, `Scripting\Lua\LuaScript.cs`, `Plugins\Common\VideoPlayerPlugin.cs`, `Plugins\Common\AudioPlayerPlugin.cs`, `Plugins\Common\NetworkPlugin.cs`, `Plugins\Common\UISystemPlugin.cs`, `Mono3DGameEngine.GameStudio.Core\GameAuthoringService.cs`, `Mono3DGameEngine.Player\PackageSceneLoader.cs`, and `Mono3DGameEngine.GamePackage.Tests\Mono3DGameEngine.GamePackage.Tests.csproj`.
 
 This is a source/documentation audit combined with focused runtime verification, not a full performance, platform, runtime, or security certification. A feature should be moved to `[x]` only when its agreed acceptance criteria are implemented and backed by relevant tests or platform evidence. The test project now references Runtime and GamePackage/GameStudio Core and executes persistent regression tests across those layers.

@@ -140,6 +140,12 @@ world.BoxCast(box, direction, out hit, 50f);</code></pre>
 
 <section id="graphics"><h2>Graphics</h2>
 <p>Camera, primitive and mesh renderers, lights, materials, shaders, terrain, particles, and a CPU RenderGraph are available. RenderGraph resources and passes are dependency-scheduled and validated for undeclared resources, duplicate writers, cycles, and draw-call accounting.</p>
+<h3>Forward lighting, transforms, and visibility</h3>
+<p>The BasicEffect forward path applies scene ambient light and up to three directional lights. The Player content pipeline includes a compiled forward metallic/roughness shader with GGX direct lighting, base-color and emissive textures, and sRGB transfer. Load it using <code>game.ResourceManager.LoadForwardPbrShader()</code> and assign it to <code>material.Shader</code>. It consumes up to three directional and four each point/spot lights, with range attenuation, and supports base-color, derivative-based tangent-space normal, specular, and emissive maps. It applies an ACES-style display tone curve with a configurable <code>Exposure</code> shader parameter (default 1), but has no floating-point HDR target, cascaded/filtered shadowing, or full color-management controls. This is a useful baseline, not a calibrated production renderer. Custom effects receive world/view/projection, camera position, scene-light uniforms when their parameter names match, plus matching material uniforms. Mesh rendering applies model-bone transforms. Camera projection settings are validated and its projection follows the current graphics viewport aspect ratio. <code>Camera.ViewFrustum</code> caches view bounds; renderers cull model meshes or built-in primitive bounds and expose draw/culled counters.</p>
+<p>The first enabled directional light among the PBR effect's three-light limit with <code>CastShadows=true</code> renders a fixed 1024x1024 camera-centered shadow map. Meshes/primitives can opt in/out with <code>CastShadows</code>; receivers can opt out with <code>ReceiveShadows</code>. The built-in PBR effect samples one directional shadow with a fixed bias. This is a starter implementation; cascades, PCF filtering, stable fitting/quality controls, and BasicEffect reception are not available.</p>
+<p><strong>Backend status:</strong> Runtime uses MonoGame DesktopGL/OpenGL. Vulkan rendering is not implemented. CUDA is a compute API, not a graphics presentation API; CUDA execution and Vulkan/CUDA interop are also not implemented. <code>GameBase.Graphics.PreferMultiSampling</code> can request MSAA before device creation where the backend/driver supports it.</p>
+<h3>Transparency and remaining limits</h3>
+<p>Scene drawing submits opaque renderers first, then sorts transparent renderers back-to-front by GameObject position. Transparent materials use alpha blending and depth-read (no depth writes), restoring prior graphics state. Two-sided materials disable face culling for their draw and restore the prior rasterizer state. Components can join this ordering through <code>IRenderQueueComponent</code>. Culling is CPU frustum-only; occlusion culling, GPU batching/instancing, floating-point HDR targets/post-processing, GPU skinning, and a GPU-backed render graph are not implemented.</p>
 </section>
 
 <section id="audio-video"><h2>Audio and video</h2>
@@ -182,6 +188,13 @@ string path = await marketplace.DownloadAssetAsync(assets[0], "Assets/Downloaded
 
 <section id="authoring"><h2>Authoring and packages</h2>
 <p>Create projects and scenes through GameStudio Core/CLI. Assets and scripts are validated and archived to <code>.m3dgame</code>. Desktop builds support Lua packages now. Scene JSON is validated before loading.</p>
+<h3>Asset import and stable references</h3>
+<p><code>GameAuthoringService.AddAsset</code> copies a source file safely under <code>assets/common/</code>, assigns a persistent GUID, and records its SHA-256 and size in the project-only <code>.m3d-asset-catalog.json</code>. Catalog entries are verified during project validation and package/build operations; the catalog itself is omitted from the shipped package. Renaming through <code>AssetCatalogService.Rename</code> preserves the ID and records the old path as a redirect. Current paths resolve by ID, and older asset paths resolve back to the same ID.</p>
+<pre><code>GameAsset asset = AssetCatalogService.Import(projectDirectory, sourceFile, "textures/hero.png");
+GameAsset renamed = AssetCatalogService.Rename(projectDirectory, asset.Id, "textures/characters/hero.png");
+string path = AssetCatalogService.ResolvePath(projectDirectory, asset.Id);
+AssetCatalogService.Validate(projectDirectory);</code></pre>
+<p>This first asset foundation copies source bytes. It does not convert formats, cook platform-specific textures/meshes/audio, track dependencies, or stream chunks.</p>
 <pre><code>gameproject create --directory C:\Games\MyGame
 gameproject scene create Main --entry
 gameproject script create scripts/logic.lua

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
+using Mono3DGameEngine.Graphics;
 
 namespace Mono3DGameEngine.Resources;
 
@@ -12,6 +13,7 @@ public class ResourceManager
 {
     private ContentManager _contentManager;
     private Dictionary<string, object> _cache = new Dictionary<string, object>();
+    private Shader _forwardPbrShader;
     
     public ContentManager ContentManager => _contentManager;
     
@@ -60,7 +62,15 @@ public class ResourceManager
     {
         return Load<Effect>(assetName);
     }
-    
+
+    /// <summary>
+    /// Load the Player's built-in DesktopGL metallic-roughness forward shader.
+    /// </summary>
+    public Shader LoadForwardPbrShader()
+    {
+        return _forwardPbrShader ??= new Shader(LoadEffect("Effects/ForwardPbr"), "Forward PBR");
+    }
+
     /// <summary>
     /// Unload a specific resource
     /// </summary>
@@ -68,6 +78,8 @@ public class ResourceManager
     {
         string key = type.Name + ":" + assetName;
         _cache.Remove(key);
+        if (type == typeof(Effect) && assetName.Equals("Effects/ForwardPbr", StringComparison.Ordinal))
+            _forwardPbrShader = null;
     }
     
     /// <summary>
@@ -76,6 +88,7 @@ public class ResourceManager
     public void UnloadAll()
     {
         _cache.Clear();
+        _forwardPbrShader = null;
         _contentManager.Unload();
     }
     

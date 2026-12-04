@@ -73,6 +73,9 @@ public class Material
     /// </summary>
     public void ApplyToEffect(Effect effect)
     {
+        if (effect == null)
+            throw new ArgumentNullException(nameof(effect));
+
         if (effect is BasicEffect basicEffect)
         {
             basicEffect.DiffuseColor = DiffuseColor.ToVector3();
@@ -80,24 +83,41 @@ public class Material
             basicEffect.SpecularColor = Vector3.One * Specular;
             basicEffect.SpecularPower = SpecularPower;
             basicEffect.EmissiveColor = EmissiveColor.ToVector3() * Emission;
-            
-            if (DiffuseTexture != null)
-            {
-                basicEffect.Texture = DiffuseTexture;
-                basicEffect.TextureEnabled = true;
-            }
+            basicEffect.Texture = DiffuseTexture;
+            basicEffect.TextureEnabled = DiffuseTexture != null;
         }
-        
-        // Apply custom parameters to custom shaders
-        if (Shader != null)
+        else
         {
-            foreach (var param in _customParameters)
-            {
-                Shader.SetParameter(param.Key, param.Value);
-            }
+            Shader.SetEffectParameter(effect, "DiffuseColor", DiffuseColor.ToVector3());
+            Shader.SetEffectParameter(effect, "BaseColor", DiffuseColor.ToVector4());
+            Shader.SetEffectParameter(effect, "Alpha", Alpha);
+            Shader.SetEffectParameter(effect, "Metallic", Metallic);
+            Shader.SetEffectParameter(effect, "Roughness", Roughness);
+            Shader.SetEffectParameter(effect, "Specular", Specular);
+            Shader.SetEffectParameter(effect, "SpecularPower", SpecularPower);
+            Shader.SetEffectParameter(effect, "Emission", Emission);
+            Shader.SetEffectParameter(effect, "EmissiveColor", EmissiveColor.ToVector3());
+            Shader.SetEffectTextureParameter(effect, "DiffuseTexture", DiffuseTexture);
+            Shader.SetEffectTextureParameter(effect, "Texture", DiffuseTexture);
+            Shader.SetEffectTextureParameter(effect, "NormalMap", NormalMap);
+            Shader.SetEffectTextureParameter(effect, "SpecularMap", SpecularMap);
+            Shader.SetEffectTextureParameter(effect, "EmissiveMap", EmissiveMap);
+            Shader.SetEffectParameter(effect, "HasDiffuseTexture", DiffuseTexture != null);
+            Shader.SetEffectParameter(effect, "HasNormalMap", UseNormalMap && NormalMap != null);
+            Shader.SetEffectParameter(effect, "HasSpecularMap", UseSpecularMap && SpecularMap != null);
+            Shader.SetEffectParameter(effect, "HasEmissiveMap", UseEmissiveMap && EmissiveMap != null);
+            Shader.SetEffectParameter(effect, "UseNormalMap", UseNormalMap);
+            Shader.SetEffectParameter(effect, "UseSpecularMap", UseSpecularMap);
+            Shader.SetEffectParameter(effect, "UseEmissiveMap", UseEmissiveMap);
+            Shader.SetEffectParameter(effect, "TextureScale", TextureScale);
+            Shader.SetEffectParameter(effect, "TextureOffset", TextureOffset);
         }
+
+        Shader?.ApplyTo(effect);
+        foreach (KeyValuePair<string, object> parameter in _customParameters)
+            Shader.SetEffectParameter(effect, parameter.Key, parameter.Value);
     }
-    
+
     /// <summary>
     /// Clone this material
     /// </summary>

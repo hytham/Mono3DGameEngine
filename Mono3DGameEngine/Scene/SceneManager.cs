@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Mono3DGameEngine.Graphics;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -245,11 +246,21 @@ public class SceneManager
             additiveScene.Update(gameTime);
     }
 
-    public void Draw(GameTime gameTime)
+    public void Draw(GameTime gameTime) => Draw(gameTime, null);
+
+    public void Draw(GameTime gameTime, Effect shadowEffect)
     {
-        _currentScene?.Draw(gameTime);
+        if (_currentScene != null)
+        {
+            ShadowMapRenderer.Render(_currentScene, EngineServices.GraphicsDevice, shadowEffect);
+            _currentScene.Draw(gameTime);
+        }
+
         foreach (Scene additiveScene in _additiveScenes.ToArray())
+        {
+            ShadowMapRenderer.Render(additiveScene, EngineServices.GraphicsDevice, shadowEffect);
             additiveScene.Draw(gameTime);
+        }
     }
 }
 
@@ -298,14 +309,49 @@ public abstract class Scene
     /// </summary>
     public virtual void Draw(GameTime gameTime)
     {
+        var renderQueue = new List<(GameObject Owner, IRenderQueueComponent Renderer, int Order)>();
+        int order = 0;
         foreach (GameObject gameObject in GameObjects.ToArray())
         {
-            if (gameObject.Scene == this && gameObject.IsActive && !gameObject.IsDestroyed)
+            if (gameObject.Scene != this || !gameObject.IsActive || gameObject.IsDestroyed)
+                continue;
+
+            gameObject.DrawNonRenderQueueComponents(gameTime);
+            foreach (IRenderQueueComponent renderer in gameObject.GetRenderQueueComponents())
+                renderQueue.Add((gameObject, renderer, order++));
+        }
+
+        Camera camera = Camera.Main;
+        if (camera == null)
+        {
+            foreach (var item in renderQueue)
             {
-                gameObject.Draw(gameTime);
+                if (IsDrawable(item.Owner, item.Renderer, this))
+                    ((Component)item.Renderer).Draw(gameTime);
             }
+            return;
+        }
+
+        Vector3 cameraPosition = camera.Transform.Position;
+        foreach (var item in renderQueue.Where(item => !item.Renderer.IsTransparent))
+        {
+            if (IsDrawable(item.Owner, item.Renderer, this))
+                ((Component)item.Renderer).Draw(gameTime);
+        }
+
+        foreach (var item in renderQueue
+            .Where(item => item.Renderer.IsTransparent)
+            .OrderByDescending(item => Vector3.DistanceSquared(cameraPosition, item.Renderer.RenderSortPosition))
+            .ThenBy(item => item.Order))
+        {
+            if (IsDrawable(item.Owner, item.Renderer, this))
+                ((Component)item.Renderer).Draw(gameTime);
         }
     }
+
+    private static bool IsDrawable(GameObject owner, IRenderQueueComponent renderer, Scene scene) =>
+        ReferenceEquals(owner.Scene, scene) && owner.IsActive && !owner.IsDestroyed &&
+        renderer is Component component && component.IsEnabled && ReferenceEquals(component.GameObject, owner);
     
     /// <summary>
     /// Add a GameObject to the scene

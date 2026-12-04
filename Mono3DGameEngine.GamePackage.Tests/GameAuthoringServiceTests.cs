@@ -153,6 +153,9 @@ public sealed class GameAuthoringServiceTests
             Assert.Equal("assets/common/images/icon.txt", assetPath);
             Assert.Contains("function on_start", File.ReadAllText(Path.Combine(project, "scripts", "logic", "start.lua")), StringComparison.Ordinal);
             Assert.Equal("asset-payload", File.ReadAllText(Path.Combine(project, "assets", "common", "images", "icon.txt")));
+            Assert.True(AssetCatalogService.TryResolveId(project, assetPath, out string? assetId));
+            Assert.NotNull(assetId);
+            Assert.Equal(assetPath, AssetCatalogService.ResolvePath(project, assetId!));
             Assert.Equal("lua", JsonDocument.Parse(File.ReadAllText(Path.Combine(project, "manifest.json"))).RootElement.GetProperty("scriptRuntime").GetProperty("id").GetString());
             Assert.Equal(3, GameProjectService.Validate(project).FileCount);
         }

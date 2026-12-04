@@ -21,6 +21,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mono3DGameEngine.GameStudio
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mono3DGameEngine.Examples", "Mono3DGameEngine.Examples\Mono3DGameEngine.Examples.csproj", "{659F1FCE-0A93-4F85-894D-CECDD20AE59C}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tools", "Tools", "{370B0E28-D6D7-4B05-A564-A19A610EE84A}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU

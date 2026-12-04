@@ -92,10 +92,12 @@ public class GameBase : Microsoft.Xna.Framework.Game
 
     protected override void Draw(GameTime gameTime)
     {
+        Screen.UpdateDimensions();
         GraphicsDevice.Clear(Color.CornflowerBlue);
 
         // Draw current scene
-        SceneManager.Draw(gameTime);
+        Effect shadowEffect = ResourceManager?.LoadForwardPbrShader().Effect;
+        SceneManager.Draw(gameTime, shadowEffect);
 
         base.Draw(gameTime);
     }
@@ -106,6 +108,7 @@ public class GameBase : Microsoft.Xna.Framework.Game
         Diagnostics?.UnregisterUnhandledExceptionHandler();
         Jobs?.Dispose();
         ResourceManager?.UnloadAll();
+        Mono3DGameEngine.Graphics.ShadowMapRenderer.Dispose();
         base.UnloadContent();
     }
 }

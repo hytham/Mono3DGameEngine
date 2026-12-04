@@ -4,9 +4,10 @@
 1. [Core Systems](#core-systems)
 2. [Scene Management](#scene-management)
 3. [Graphics & Rendering](#graphics--rendering)
-4. [Physics](#physics)
-5. [Jobs](#jobs)
-6. [Utilities](#utilities)
+4. [Asset Pipeline](#game-project-asset-pipeline)
+5. [Physics](#physics)
+6. [Jobs](#jobs)
+7. [Utilities](#utilities)
 
 ---
 
@@ -120,7 +121,50 @@ compiled pass order; `Compile` validates without executing; `ResetFrame` clears
 per-frame draw-call counters.
 
 The current graph is a CPU scheduling foundation; GPU resource allocation,
-deferred/forward feature tiers, culling, batching, and instancing remain separate.
+deferred/forward feature tiers, batching, and instancing remain separate. The
+Runtime currently uses MonoGame DesktopGL/OpenGL; it does not provide a Vulkan
+backend. CUDA is a compute API rather than a graphics API, and CUDA execution or
+Vulkan/CUDA resource interop is not implemented. `GameBase.Graphics.PreferMultiSampling`
+can request multisampling before device creation; actual support/sample count is
+backend and driver dependent.
+
+### Frustum culling
+**Namespace:** `Mono3DGameEngine.Graphics`
+
+`Camera.ViewFrustum` caches the world-space frustum for the current view and
+projection matrices. `MeshRenderer` checks each model-mesh bounding sphere, and
+`PrimitiveRenderer` checks its local primitive bounds, before submitting draws.
+`RenderCulling.TransformBounds` conservatively transforms a local sphere,
+including non-uniform scale, and `RenderCulling.IsVisible` tests it against a
+`BoundingFrustum`. Each renderer resets `LastFrameDrawCalls` and
+`LastFrameCulledMeshes` at the start of its draw call. Draw-call counts reflect
+mesh-part/effect-pass submissions. These are CPU frustum checks only; occlusion
+culling, GPU batching, and instancing are not provided.
+
+
+---
+
+## Game Project Asset Pipeline
+
+### AssetCatalogService
+**Namespace:** `Mono3DGameEngine.GameStudio`
+
+`GameAuthoringService.AddAsset(projectDirectory, sourceFile, assetPath)` imports a
+source file under `assets/common/`, assigns a persistent GUID, and records size
+and SHA-256 in the project-only `.m3d-asset-catalog.json`. The catalog is excluded
+from `.m3dgame` payloads. Asset paths are project-relative and cannot escape the
+common asset root.
+
+- `GameAsset Import(string projectDirectory, string sourceFile, string assetPath)`
+- `GameAsset Rename(string projectDirectory, string assetId, string newAssetPath)` — preserves ID and records the old path as a redirect.
+- `string ResolvePath(string projectDirectory, string assetId)`
+- `bool TryResolveId(string projectDirectory, string assetPath, out string? assetId)` — resolves current paths and renamed-path redirects.
+- `IReadOnlyList<GameAsset> Validate(string projectDirectory)` — validates catalog entries against actual files and hashes.
+
+`GameProjectService.Validate`, package packing, and desktop builds validate any
+present asset catalog. Existing uncatalogued project assets remain packable.
+This foundation copies original bytes; it does not convert image/model/audio
+formats or implement platform-specific cooking, dependency tracking, or streaming.
 
 ---
 
@@ -336,7 +380,11 @@ Base class for GameObject components.
 - `float NearPlane` - Near clipping plane
 - `float FarPlane` - Far clipping plane
 - `Matrix ViewMatrix` - View transformation matrix
-- `Matrix ProjectionMatrix` - Projection matrix
+- `Matrix ProjectionMatrix` - Projection matrix, refreshed when the graphics viewport aspect ratio changes
+- `BoundingFrustum ViewFrustum` - Cached world-space view frustum
+
+Field of view must be finite and between 0 and PI radians. The near plane must
+be positive and less than the far plane; the far plane must exceed the near plane.
 
 **Methods:**
 - `Ray ScreenPointToRay(Vector2 screenPoint)` - Convert screen to ray
@@ -371,6 +419,11 @@ Renders geometric primitives.
 - `PrimitiveType Type` - Shape type (Cube, Sphere, Cylinder, Cone, Plane)
 - `Color Color` - Render color
 - `bool Wireframe` - Render as wireframe
+- `bool CastShadows` / `bool ReceiveShadows` - Submit geometry to the single directional shadow map or receive shadows in the built-in PBR effect
+- `Effect Effect` - Optional custom effect; takes precedence over `Material.Shader.Effect`
+- `int LastFrameDrawCalls` / `int LastFrameCulledMeshes` - Per-renderer frame counters
+
+Transparent materials use alpha blending/depth-read state and restore prior graphics state. Two-sided materials disable face culling; wireframe and two-sided modes can be combined. `CastShadows` and `ReceiveShadows` participate in the single built-in directional shadow map when using a compatible effect.
 
 **Example:**
 ```csharp
@@ -384,40 +437,74 @@ renderer.Color = Color.Red;
 ### MeshRenderer
 **Namespace:** `Mono3DGameEngine.Graphics`
 
-Renders 3D models.
+Renders 3D models using model-bone transforms, per-mesh bounding-sphere culling,
+and either BasicEffect materials or a supplied custom effect.
 
 **Properties:**
 - `Model Model` - 3D model to render
-- `Effect Effect` - Custom shader effect
+- `Material Material` - Material uniforms and texture inputs
+- `Effect Effect` - Custom shader effect; takes precedence over `Material.Shader.Effect`
 - `Color Color` - Tint color
-- `bool CastShadows` - Cast shadows
-- `bool ReceiveShadows` - Receive shadows
+- `bool CastShadows` - Cast into the built-in single directional shadow map
+- `bool ReceiveShadows` - Receive shadows when using a compatible effect; built-in PBR is supported
+- `int LastFrameDrawCalls` / `int LastFrameCulledMeshes` - Per-renderer frame counters
 
----
+For custom effects, the renderer supplies `World`, `WorldInverseTranspose`, `View`, `Projection`, and `CameraPosition` when those parameters exist. Material values are bound to matching shader parameters by conventional names: `BaseColor`, `DiffuseColor`, `DiffuseTexture`/`Texture`, `Metallic`, `Roughness`, `NormalMap`, `SpecularMap`, `EmissiveMap`, `Emission`, and `TextureScale`/`TextureOffset`, along with enabled-map flags. The scene-light contract is `AmbientColor`, `DirectionalLightCount`, `DirectionalDirections[3]`, `DirectionalColors[3]`, `PointLightCount`, `PointPositionRanges[4]`, `PointColorIntensities[4]`, `PointAttenuations[4]`, `SpotLightCount`, `SpotPositionRanges[4]`, `SpotDirectionOuterCos[4]`, `SpotColorIntensities[4]`, and `SpotAttenuations[4]`; matching uniforms are set when present. Missing optional parameters are ignored; a parameter with a matching name but incompatible type is an effect/shader authoring error. Custom shaders are responsible for implementing their own lighting, texture sampling/color-space behavior, PBR response, and shadows.
+
+Scene ambient and up to three directional lights are applied to BasicEffect. The Player content pipeline also provides a built-in forward metallic/roughness effect, loaded with `game.ResourceManager.LoadForwardPbrShader()` and assigned to `material.Shader`. It implements GGX direct lighting and supports up to 3 directional and 4 each point/spot lights, with base-color, derivative-based tangent-space normal, specular, and emissive maps when their corresponding `Use*Map` flags are enabled.
+
+```csharp
+var material = new Material("Paint")
+{
+    DiffuseColor = Color.White,
+    Metallic = 0.15f,
+    Roughness = 0.35f,
+    DiffuseTexture = game.ResourceManager.LoadTexture("Textures/Paint")
+};
+material.Shader = game.ResourceManager.LoadForwardPbrShader();
+material.SetParameter("Exposure", 1.0f);
+meshRenderer.Material = material;
+``` `BasicEffect` does not use this PBR path. The built-in effect applies an ACES-style display tone curve and supports an `Exposure` shader parameter (default `1`). It receives the single directional shadow map generated for the scene; this uses a fixed 1024x1024 camera-centered projection and basic depth comparison. Cascades, PCF filtering, shadow fitting controls, BasicEffect shadow reception, floating-point HDR targets, and full configurable color management are not implemented; validate the result against target content. Scene drawing submits opaque renderers first and sorts transparent renderers back-to-front by their GameObject transform position. Transparent materials use alpha blending and depth-read state, then restore prior graphics state. `Material.DoubleSided` disables face culling for that draw and restores the previous rasterizer state.
+
+### ShadowMapRenderer
+**Namespace:** `Mono3DGameEngine.Graphics`
+
+The built-in Player forward effect can receive a camera-centered 1024x1024 shadow map from the first enabled `DirectionalLight` with `CastShadows = true`. Mesh and primitive renderers cast by default; `ReceiveShadows` can disable reception. Only the built-in/custom effects that sample the documented shadow uniforms display the map. This starter path has fixed extent and bias, no cascades or PCF, no alpha-tested cutouts, and no BasicEffect reception.
+
+### IRenderQueueComponent
+**Namespace:** `Mono3DGameEngine.Scene`
+
+Implement this interface on a `Component` to participate in `Scene.Draw` ordering:
+`IsTransparent` selects opaque or transparent phase, and `RenderSortPosition`
+provides the world-space sort origin. Without a main camera, queued components
+retain scene/component insertion order. Built-in mesh and primitive renderers
+implement this contract.
 
 ### Lighting
 
 #### DirectionalLight
-Directional light (like sun).
+Directional light (like sun). The built-in Player PBR effect supports up to three enabled directional lights per scene.
 
 **Properties:**
 - `Color Color` - Light color
 - `float Intensity` - Light intensity
+- `bool CastShadows` - Allow the first enabled scene directional light to generate the built-in shadow map
 - `Vector3 Direction` - Light direction
 
 #### PointLight
-Point light (emits in all directions).
+Point light (emits in all directions). The built-in Player PBR effect supports up to four enabled point lights per scene, using range fade and inverse-polynomial attenuation.
 
 **Properties:**
 - `float Range` - Maximum range
 - `float Attenuation` - Light falloff
 
 #### SpotLight
-Cone-shaped light.
+Cone-shaped light. The built-in Player PBR effect supports up to four enabled spot lights per scene; its cone uses a smooth outer-angle fade.
 
 **Properties:**
 - `float Range` - Maximum range
 - `float SpotAngle` - Cone angle in degrees
+- `float Attenuation` - Light falloff
 - `Vector3 Direction` - Light direction
 
 #### AmbientLight
@@ -682,7 +769,8 @@ Asset loading and caching.
 - `T Load<T>(string assetName)` - Load any resource
 - `Texture2D LoadTexture(string assetName)` - Load texture
 - `Model LoadModel(string assetName)` - Load 3D model
-- `Effect LoadEffect(string assetName)` - Load shader
+- `Effect LoadEffect(string assetName)` - Load shader effect
+- `Shader LoadForwardPbrShader()` - Load the Player's compiled `Effects/ForwardPbr` effect, cached as a shader wrapper
 - `void Unload(string assetName, Type type)` - Unload specific resource
 - `void UnloadAll()` - Unload all resources
 - `bool IsLoaded(string assetName, Type type)` - Check if loaded

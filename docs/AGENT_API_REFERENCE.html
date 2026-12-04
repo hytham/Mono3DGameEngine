@@ -100,6 +100,20 @@ RenderGraphStatistics Compile();
 RenderGraphStatistics CompileAndExecute();
 void ResetFrame();</code></pre>
 <p>RenderPass methods: <code>ReadsResource(handle)</code>, <code>WritesResource(handle)</code>. Resource types: Texture, RenderTarget, DepthStencil, Buffer.</p>
+</div>
+<div class="class"><h3><span class="type">Frustum culling</span></h3>
+<pre><code>BoundingFrustum Camera.ViewFrustum { get; }
+float Camera.FieldOfView { get; set; } // radians, (0, PI)
+float Camera.NearPlane { get; set; } // positive and below FarPlane
+float Camera.FarPlane { get; set; } // greater than NearPlane
+BoundingSphere RenderCulling.TransformBounds(BoundingSphere localBounds, Matrix world);
+bool RenderCulling.IsVisible(BoundingSphere localBounds, Matrix world, BoundingFrustum frustum);
+int MeshRenderer.LastFrameDrawCalls { get; }
+int MeshRenderer.LastFrameCulledMeshes { get; }
+int PrimitiveRenderer.LastFrameDrawCalls { get; }
+int PrimitiveRenderer.LastFrameCulledMeshes { get; }</code></pre>
+<p>Bounds checks are CPU-side. Renderers cull model meshes or built-in primitive bounds before drawing; counters reset on each renderer draw. Draw-call counts represent mesh-part/effect-pass submissions. Scene draws opaque renderers first and transparent renderers back-to-front by object position. Custom render components can implement <code>IRenderQueueComponent</code>. Mesh and primitive renderers accept custom effects; world/world-inverse-transpose/view/projection matrices, camera position, bounded scene-light uniforms, and matching conventional material uniforms are applied. Missing optional uniforms are ignored, while incompatible matching parameter types are shader-authoring errors. The Player content pipeline includes <code>Effects/ForwardPbr</code>, loaded by <code>ResourceManager.LoadForwardPbrShader()</code>; it provides GGX metallic/roughness direct lighting, base/normal/specular/emissive maps, and up to three directional/four point/four spot lights. An ACES-style output curve and <code>Exposure</code> parameter (default 1) are included. A single fixed 1024x1024 directional shadow map is supported by the built-in PBR effect; cascades, PCF, floating-point HDR targets, and calibrated production color management remain unimplemented. BasicEffect keeps its ambient and up-to-three-directional-light path.</p>
+<p><strong>GPU backend contract:</strong> Runtime currently uses MonoGame DesktopGL/OpenGL. No Vulkan backend or CUDA compute/interoperability provider is included. CUDA is compute-only and does not replace graphics presentation. MSAA can be requested before device creation with <code>game.Graphics.PreferMultiSampling = true</code>, subject to driver/backend support.</p>
 </div></section>
 
 <section id="visual"><h2>Visual scripting</h2>
@@ -150,6 +164,15 @@ bool TryResolveContentPath(string logicalPath,string target,out string packagePa
 <div class="class"><h3>GameAuthoringService</h3>
 <pre><code>CreateScene; AddGameObject; UpdateGameObject; RemoveGameObject;
 AddGameObjectComponent; CreateScript; AddAsset; Pack; Build("desktop",...)</code></pre>
+</div>
+<div class="class"><h3>AssetCatalogService</h3>
+<pre><code>GameAsset Import(string projectDirectory,string sourceFile,string assetPath);
+GameAsset Rename(string projectDirectory,string assetId,string newAssetPath);
+string ResolvePath(string projectDirectory,string assetId);
+bool TryResolveId(string projectDirectory,string assetPath,out string assetId);
+IReadOnlyList&lt;GameAsset&gt; Validate(string projectDirectory);
+GameAsset: Id,PackagePath,SizeBytes,Sha256.</code></pre>
+<p>Imports are copied under <code>assets/common/</code>; catalog metadata is stored in the project-only <code>.m3d-asset-catalog.json</code> and excluded from packages. Renames preserve IDs and create path redirects. Project validation and packing verify catalog hashes. Import currently copies source bytes and does not transcode formats.</p>
 </div></section>
 
 <section id="xml"><h2>Visual-script XML example</h2>

@@ -139,9 +139,28 @@ public class GameObject
         foreach (Component component in _components.ToArray())
         {
             if (_components.Contains(component) && component.IsEnabled)
-            {
                 component.Draw(gameTime);
-            }
+        }
+    }
+
+    internal void DrawNonRenderQueueComponents(GameTime gameTime)
+    {
+        if (IsDestroyed || !IsActive)
+            return;
+
+        foreach (Component component in _components.ToArray())
+        {
+            if (_components.Contains(component) && component.IsEnabled && component is not IRenderQueueComponent)
+                component.Draw(gameTime);
+        }
+    }
+
+    internal IEnumerable<IRenderQueueComponent> GetRenderQueueComponents()
+    {
+        foreach (Component component in _components.ToArray())
+        {
+            if (_components.Contains(component) && component.IsEnabled && component is IRenderQueueComponent renderComponent)
+                yield return renderComponent;
         }
     }
     
