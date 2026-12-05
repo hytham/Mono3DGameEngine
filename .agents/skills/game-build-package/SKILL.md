@@ -24,7 +24,7 @@ If you have not already selected the project, activate it with `dotnet run --pro
    dotnet run --project Mono3DGameEngine.GamePackage.Cli -- build --target desktop [project-dir] <output.m3dgame> --json
    ```
 
-   Use `pack` for a general content archive. Use Desktop `build` for a package intended for the current Desktop Player. It rejects scripts and platform-incompatible content.
+   Use `pack` for a general content archive. Use Desktop `build` for a package intended for the current Desktop Player. It rejects scripts and platform-incompatible content. Both operations validate any asset catalog; imported files are included, but the project-only catalog is not.
 
 3. Inspect the result:
 
@@ -37,6 +37,7 @@ If you have not already selected the project, activate it with `dotnet run --pro
 ## Desktop limits
 
 - Desktop `.xnb` content must already exist under `content/desktop/Content/` or `content/common/Content/`. The command does not run MonoGame's content importer.
+- Package scenes use the restricted `scene-json-v1` schema; engine C# features such as PBR materials, mesh rendering, point/spot lights, and shadows are not thereby available to the package Player.
 - Lua files can be archived with `pack`, but Desktop `build` rejects them because the Player cannot execute Lua.
 - Browser, mobile, and vendor console targets are not supported. Do not represent an unsupported target as a successful build.
 - A `.m3dgame` file is data, not a standalone executable. See [game-player-windows](../game-player-windows/SKILL.md) to publish the Player and launch the package on Windows.

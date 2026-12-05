@@ -43,15 +43,17 @@ dotnet run --project Mono3DGameEngine.GamePackage.Cli -- build --target desktop 
 dotnet run --project Mono3DGameEngine.GamePackage.Cli -- package inspect <output.m3dgame> --json
 ```
 
-A short scene name resolves to `scenes/<name>.json`. `scene create --entry` selects the scene as the project's entry scene. Each `scene object add` creates one new object and can attach at most one component; use `scene object component add` to attach another supported component to an existing object. `scene object update` changes only the supplied rename, position, rotation (Euler degrees), scale, and active fields. `scene object remove` deletes the selected object. Supported component names are `camera`, `firstPersonCamera`, `primitiveRenderer`, and `directionalLight`. The light command above creates a default directional light; it does not set color, intensity, or direction.
+A short scene name resolves to `scenes/<name>.json`. `scene create --entry` selects the scene as the project's entry scene. Each `scene object add` creates one new object and can attach at most one component; use `scene object component add` to attach another supported component to an existing object. `scene object update` changes only the supplied rename, position, rotation (Euler degrees), scale, and active fields. `scene object remove` deletes the selected object. Supported component names are `camera`, `firstPersonCamera`, `primitiveRenderer`, and `directionalLight`; CLI component commands create defaults. The validated scene JSON schema also supports camera FOV/near/far settings, first-person movement/look speeds, and primitive shape/color/wireframe settings. Edit those fields in the project scene JSON (not a package archive), then run `validate --json`. A directional light is default-only in this schema; point/spot lights, meshes, and materials are not supported package-scene components.
+
+`asset add` copies source bytes under `assets/common/` and creates a project-only catalog record with a stable ID, byte size, and SHA-256. Catalog validation runs during `validate`, `pack`, and `build`; the catalog is not shipped, but imported files are. The CLI currently has no asset rename or list command.
 
 Use [game-project-authoring](../game-project-authoring/SKILL.md) for additional authoring details and [game-build-package](../game-build-package/SKILL.md) for build constraints. Use absolute package paths when starting the Player.
 
 ## Current limitations and broader goal
 
-This repository currently provides an early authoring CLI, not a complete game-studio editor. It now supports updating and removing objects and attaching additional supported components, but does not support removing components, configuring light properties, or authoring point/spot lights. Its scene schema and Player also support only the documented components. Treat unsupported behavior as a feature gap rather than claiming that a workaround or arbitrary JSON is a supported CLI operation; extend the CLI, schema, and Player together before documenting it as supported.
+This repository currently provides an early authoring CLI, not a complete game-studio editor. The engine's code-facing runtime API has additional rendering features (including `MeshRenderer`/materials, the built-in forward PBR effect, point/spot lights, shadows, culling, and opaque/transparent render ordering), but these are not exposed by the package scene schema or loaded by the current package Player. Do not promise those capabilities in CLI-authored packages. The package schema also has some validated scene JSON properties not surfaced as CLI options; use only the documented fields and validate after editing. Treat unsupported behavior as a feature gap rather than claiming arbitrary JSON is supported; runtime/package support requires coordinated schema, loader, CLI, and Player work.
 
-The broader goal is an agent-usable game studio. When a requested task needs missing authoring or runtime features, state the gap clearly and identify the required CLI and Player work instead of silently omitting that game behavior.
+When a requested task needs missing authoring or runtime features, state the gap clearly and identify the required CLI and Player work instead of silently omitting that game behavior.
 
 ## Safe build sequence
 
@@ -63,7 +65,8 @@ The broader goal is an agent-usable game studio. When a requested task needs mis
 
 ## Constraints to keep explicit
 
-- Current scene support is `scene-json-v1`; supported components are `camera`, `firstPersonCamera`, `primitiveRenderer`, and `directionalLight`.
+- Current package scene support is `scene-json-v1`; components are `camera`, `firstPersonCamera`, `primitiveRenderer`, and `directionalLight`. Some camera and primitive settings are schema-supported but not CLI flags; point/spot lights, meshes, and materials are not package-scene features.
+- `asset add` imports files to `assets/common/` and records persistent IDs and hashes in a project-only catalog; the CLI does not yet expose catalog listing or rename operations.
 - Desktop content must already be compiled `.xnb` under `content/desktop/Content/` or `content/common/Content/`.
 - Lua source can be created and archived, but the Desktop Player cannot execute it; Desktop builds reject projects with scripts.
 - The CLI build command writes a `.m3dgame` package. A separately published Player executable is needed to launch it.

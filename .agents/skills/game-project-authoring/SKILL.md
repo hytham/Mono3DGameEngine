@@ -40,7 +40,7 @@ dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene object update <pr
 dotnet run --project Mono3DGameEngine.GamePackage.Cli -- scene object remove <project-dir> level-one --name Cube
 ```
 
-Supported component types are exactly `camera`, `firstPersonCamera`, `primitiveRenderer`, and `directionalLight`. `primitiveRenderer` creates a cube with a default white color. `directionalLight` creates a default light; the CLI currently cannot set light color, intensity, or direction and does not expose point/spot lights. Each object-add command creates a new object with at most one component; use `scene object component add` to attach another supported, non-duplicate component to an existing object. `scene object update` can rename an object and set position, rotation (Euler degrees), scale, and active state while preserving unspecified fields. The scene name can be a short name or a JSON path under `scenes/`. Validate after edits; invalid scene structure reports a diagnostic with the scene path and, for JSON parse failures, line and byte position.
+The package scene schema supports exactly `camera`, `firstPersonCamera`, `primitiveRenderer`, and `directionalLight`. CLI component commands create defaults: a 45-degree camera, a default first-person controller, a white cube, or a default directional light. The CLI currently cannot set component-specific properties or author point/spot lights. The validated `scene-json-v1` file format does allow camera `fieldOfViewDegrees`, `nearPlane`, and `farPlane`; first-person `moveSpeed` and `lookSpeed`; and primitive `primitive` (`cube`, `sphere`, `cylinder`, `cone`, `plane`), `color` (`#RRGGBB`), and `wireframe` fields. If the task needs these options, edit the project scene JSON using only those schema fields and run `validate`; do not edit the `.m3dgame` archive. Each object-add command creates one object with at most one component; use `scene object component add` to attach another supported, non-duplicate component. `scene object update` can rename an object and set position, rotation (Euler degrees), scale, and active state while preserving unspecified fields. The scene name can be a short name or a JSON path under `scenes/`. Invalid structure reports the scene path and, for JSON parse failures, line and byte position.
 
 ## Add assets and scripts
 
@@ -49,7 +49,9 @@ dotnet run --project Mono3DGameEngine.GamePackage.Cli -- asset add <project-dir>
 dotnet run --project Mono3DGameEngine.GamePackage.Cli -- script create <project-dir> <script-path.lua> [--template basic]
 ```
 
-Asset files are copied into the project and existing project files are not overwritten. Scripts are Lua source templates only: the current Player has no Lua execution runtime and Desktop builds reject projects containing scripts. Do not add a script when the requested result must run in the current Player.
+Asset files are copied under `assets/common/`; for a stable, readable project path, pass a `--name` such as `assets/common/textures/ui/logo.png`. Each CLI import receives a persistent asset ID and records its path, byte size, and SHA-256 in `.m3d-asset-catalog.json`. The catalog is project-only and excluded from packages, while imported asset files are packaged. Validation, `pack`, and Desktop `build` verify catalog paths and hashes. The CLI currently supports import only; the core catalog provides rename, ID/path resolution, and validation APIs but no separate listing method, and none of these management operations are exposed as CLI commands.
+
+Scripts are Lua source templates only: the current Player has no Lua execution runtime and Desktop builds reject projects containing scripts. Do not add a script when the requested result must run in the current Player.
 
 ## Validate
 
@@ -57,4 +59,4 @@ Asset files are copied into the project and existing project files are not overw
 dotnet run --project Mono3DGameEngine.GamePackage.Cli -- validate <project-dir> --json
 ```
 
-Require a successful validation before packaging. Preserve diagnostics rather than suppressing them; CLI JSON errors are written to stderr with `ok: false` and a diagnostic code/message.
+Require a successful validation before packaging. It also checks any asset catalog against imported files and hashes. Preserve diagnostics rather than suppressing them; CLI JSON errors are written to stderr with `ok: false` and a diagnostic code/message.
